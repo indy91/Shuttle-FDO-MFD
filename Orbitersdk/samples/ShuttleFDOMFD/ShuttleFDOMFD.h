@@ -30,6 +30,8 @@ struct ShuttleFDOMFDInputBoxData
 	VECTOR3 *vVal = NULL;
 	double factor = 0.0;
 	double factor2 = 0.0;
+	int iMin1 = 0;
+	int iMax1 = 0;
 };
 
 struct RTCCMFDData
@@ -133,9 +135,17 @@ public:
 	void menuDMPCycleTIGOption();
 	void menuDMPInputTIG();
 	void menuDMPInputPropellantWaste();
-	void menuDMPCyclePrimaryThruster();
-	void menuDMPCycleBackupThruster();
-	void menuDMPLandingSite();
+	void menuDMPDCTColumn();
+	void menuDMPSolutionNumber();
+	void menuSelectDODSolution();
+	void menuTransferDMPToDMT();
+	void menuScrollLSTUp();
+	void menuScrollLSTDown();
+	void menuScrollDeorbSummUp();
+	void menuScrollDeorbSummDown();
+	void menuCycleDisplayedDCTColumn();
+	void menuSetDCTInput();
+	bool set_DCTInputs(int num, char* val);
 
 	void menuSetSupersighterInputs();
 	void CalcSupersighter();
@@ -161,17 +171,22 @@ public:
 	void menuSetLWPPage2();
 	void menuSetLWPPage3();
 	void menuSetDOPSPage();
-	void menuSetDMPPage();
+	void menuSetDMPInputMenuPage();
 	void menuSetLTPPage();
 	void menuLWPOMSTargetSetsPage();
 	void menuSetDMPSolutionPage();
 	void menuSetOMPMenuPage();
-	void menuSetAttitudeAndPointingPage();
+	void menuSetDisplaysPage();
 	void menuSetSupersighterDisplayPage();
 	void menuSetInstrumentDefinitionPage();
 	void menuSetCheckoutMonitorPage();
 	void menuSetGroundTargetPage();
 	void menuSetMountMatrixTablePage();
+	void menuSetDMPMenuPage();
+	void menuSetLandingSiteTablePage();
+	void menuSetDCTSummaryPage();
+	void menuSetDCTPage();
+	void menuSetDeorbitSummaryPage();
 	void SetScreen(int s);
 	void menuCycleSubscreen();
 	void menuCycleMarkerUp();
@@ -218,7 +233,10 @@ public:
 	void Text(oapi::Sketchpad* skp, int x, int y, std::string val);
 	void Text(oapi::Sketchpad* skp, int x, int xmax, int y, int ymax, std::string val);
 	void Text2(oapi::Sketchpad* skp, int x, int y, std::string val);
+	void Text_Double(oapi::Sketchpad* skp, int x, int y, const char* format, double val);
+	void Text_Int(oapi::Sketchpad* skp, int x, int y, const char* format, int val);
 	void Line2(oapi::Sketchpad* skp, int x0, int y0, int x1, int y1);
+	void Line3(oapi::Sketchpad* skp, double x0, double y0, double x1, double y1);
 	void MET2String(char *buf, double MET);
 	void MET2String2(char *buf, double MET);
 	void MET2String3(char* buf, double MET);
@@ -228,6 +246,9 @@ public:
 	void GMT2String2(char *buf, double GMT);
 	void LWPGMT2String(char *buf, double GMT);
 	void LTPGMT2String(char *buf, double GMT);
+	void GMT2String_DDDHHMMSS(char* buf, double GMT);
+	void TimeString_MMSS(char* buf, double dt);
+	void TimeString_MMSSC(char* buf, double dt);
 	double DDDHHHMMSS2MET(int dd, int hh, int mm, double ss);
 	void SS2HHMMSS(double val, double &hh, double &mm, double &ss);
 	void SS2MMSS(double val, double &mm, double &ss);
@@ -243,7 +264,7 @@ protected:
 
 	void GetCharSize(oapi::Sketchpad* skp, int& CW, int& CH);
 
-	void GenericIntInput(int *val, char* message);
+	void GenericIntInput(int *val, char* message, int iMin = 1, int iMax = 0);
 	void GenericMETInput(double* get, char* message, char* default_string = NULL);
 	void GenericDoubleInput(double *val, char* message, double factor = 1.0);
 	void GenericDouble2Input(double* val1, double* val2, char* message, double factor1 = 1.0, double factor2 = 1.0);
@@ -255,6 +276,7 @@ protected:
 	oapi::Font* font3;
 	oapi::Font* font4;
 	oapi::Pen* pen1;
+	oapi::Pen* pen2;
 
 	int screen;
 	int subscreen;
@@ -276,6 +298,10 @@ protected:
 	unsigned MCTSelectedManeuver;
 	unsigned MCTScroll;
 	unsigned METScroll;
+	unsigned LSTScroll;
+	unsigned DeorbSummScroll;
+	int DisplayedDCTColumn;
+	int DisplayedDODSolution;
 	// Temporary variables for display formatting
 	int x, dx, y, xmax, ymax;
 };

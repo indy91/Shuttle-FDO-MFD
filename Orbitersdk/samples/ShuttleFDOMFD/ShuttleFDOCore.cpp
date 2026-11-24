@@ -20,6 +20,8 @@
 
 #include "Orbitersdk.h"
 #include "ShuttleFDOCore.h"
+#include "PEG4D.h"
+#include "fdoutils.h"
 
 static DWORD WINAPI OMPMFD_Trampoline(LPVOID ptr) {
 	ShuttleFDOCore *core = (ShuttleFDOCore *)ptr;
@@ -28,6 +30,19 @@ static DWORD WINAPI OMPMFD_Trampoline(LPVOID ptr) {
 
 const double PITCH_BIAS = 15.82*RAD;
 const double YAW_BIAS = 6.5*RAD;
+
+DMTINPUT::DMTINPUT()
+{
+	GuidanceMode = 1;
+	DV_PEG7 = _V(0, 0, 0);
+	C1 = 0.0;
+	C2 = 0.0;
+	HT = 0.0;
+	THETA = 0.0;
+	PRPLT = 0.0;
+	TV_ROLL = 0.0;
+	thrusters = FDODefs::THRUSTERS::OBP;
+}
 
 ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 	omp(sescnst)
@@ -76,7 +91,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[0].SLOT = 1;
 	MTTSlotData[0].thrusters = FDODefs::THRUSTERS::OBP;
-	MTTSlotData[0].guid = FDODefs::GUID::P7;
+	MTTSlotData[0].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[0].ITER = false;
 	MTTSlotData[0].IMP = true;
 	MTTSlotData[0].RREF = true;
@@ -84,7 +99,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[1].SLOT = 2;
 	MTTSlotData[1].thrusters = FDODefs::THRUSTERS::OBP;
-	MTTSlotData[1].guid = FDODefs::GUID::P7;
+	MTTSlotData[1].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[1].ITER = false;
 	MTTSlotData[1].IMP = true;
 	MTTSlotData[1].RREF = true;
@@ -92,7 +107,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[2].SLOT = 3;
 	MTTSlotData[2].thrusters = FDODefs::THRUSTERS::OL;
-	MTTSlotData[2].guid = FDODefs::GUID::P7;
+	MTTSlotData[2].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[2].ITER = false;
 	MTTSlotData[2].IMP = true;
 	MTTSlotData[2].RREF = true;
@@ -100,7 +115,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[3].SLOT = 4;
 	MTTSlotData[3].thrusters = FDODefs::THRUSTERS::OL;
-	MTTSlotData[3].guid = FDODefs::GUID::P7;
+	MTTSlotData[3].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[3].ITER = false;
 	MTTSlotData[3].IMP = true;
 	MTTSlotData[3].RREF = true;
@@ -108,7 +123,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[4].SLOT = 5;
 	MTTSlotData[4].thrusters = FDODefs::THRUSTERS::OR;
-	MTTSlotData[4].guid = FDODefs::GUID::P7;
+	MTTSlotData[4].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[4].ITER = false;
 	MTTSlotData[4].IMP = true;
 	MTTSlotData[4].RREF = true;
@@ -116,7 +131,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[5].SLOT = 6;
 	MTTSlotData[5].thrusters = FDODefs::THRUSTERS::OR;
-	MTTSlotData[5].guid = FDODefs::GUID::P7;
+	MTTSlotData[5].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[5].ITER = false;
 	MTTSlotData[5].IMP = true;
 	MTTSlotData[5].RREF = true;
@@ -124,7 +139,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[6].SLOT = 7;
 	MTTSlotData[6].thrusters = FDODefs::THRUSTERS::PX2;
-	MTTSlotData[6].guid = FDODefs::GUID::P7;
+	MTTSlotData[6].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[6].ITER = false;
 	MTTSlotData[6].IMP = true;
 	MTTSlotData[6].RREF = true;
@@ -132,7 +147,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[7].SLOT = 8;
 	MTTSlotData[7].thrusters = FDODefs::THRUSTERS::PX2;
-	MTTSlotData[7].guid = FDODefs::GUID::P7;
+	MTTSlotData[7].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[7].ITER = false;
 	MTTSlotData[7].IMP = true;
 	MTTSlotData[7].RREF = true;
@@ -140,7 +155,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[8].SLOT = 9;
 	MTTSlotData[8].thrusters = FDODefs::THRUSTERS::PX2;
-	MTTSlotData[8].guid = FDODefs::GUID::P7;
+	MTTSlotData[8].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[8].ITER = false;
 	MTTSlotData[8].IMP = false;
 	MTTSlotData[8].RREF = true;
@@ -148,7 +163,7 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 
 	MTTSlotData[9].SLOT = 10;
 	MTTSlotData[9].thrusters = FDODefs::THRUSTERS::OL;
-	MTTSlotData[9].guid = FDODefs::GUID::P7;
+	MTTSlotData[9].guid = FDODefs::GUID::PEG7;
 	MTTSlotData[9].ITER = false;
 	MTTSlotData[9].IMP = false;
 	MTTSlotData[9].RREF = true;
@@ -213,7 +228,17 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 	DOPS_ConUS = true;
 	DOPS_Page = DOPS_MaxPage = 0;
 
-	DMPLandingSite = "EDW22";
+	dmpTransferFlag = false;
+	DeorbitManeuverPlanningProcessor::ReadDMPLandingSiteData(dmpData.LST);
+
+	// Standard DCT tables setup
+
+	dmpData.Constraints[1].INGPR = FDODefs::THRUSTERS::OL;
+	dmpData.Constraints[2].MM304_PHI = -90.0;
+	dmpData.Constraints[3].PLSID = dmpData.Constraints[4].PLSID = dmpData.Constraints[5].PLSID = "KSC15";
+	dmpData.Constraints[3].RLSID = dmpData.Constraints[4].RLSID = dmpData.Constraints[5].RLSID = "KSC33";
+	dmpData.Constraints[4].INGPR = FDODefs::THRUSTERS::OL;
+	dmpData.Constraints[5].MM304_PHI = -90.0;
 
 	ErrorCode = 0;
 
@@ -646,110 +671,15 @@ int ShuttleFDOCore::subThread()
 	break;
 	case 4: //Deorbit Maneuver Planning
 	{
-		DMPOptions opt2 = DMPOpt;
+		dmpTransferFlag = false;
 
-		if (opt2.ITIGFR == 0)
-		{
-			opt2.TIG += sescnst.GMTLO;
-			opt2.TTHRSH = 0.0;
-		}
-		else
-		{
-			opt2.TIG = 0.0;
-			opt2.TTHRSH += sescnst.GMTLO;
-		}
+		DeorbitManeuverPlanningProcessor dmp(sescnst);
 
-		opt2.INTEGF = useNonSphericalGravity;
+		dmpInputs.INTEGF = useNonSphericalGravity;
+		dmpInputs.sv = StateVectorCalc(vessel);
+		dmpInputs.tab = &dmpData;
 
-		SV sv = StateVectorCalc(vessel);
-
-		opt2.TIMEC = sv.GMT;
-
-		opt2.XYZI = sv.R;
-		opt2.XYZID = sv.V;
-		opt2.CD = 2.0;
-		opt2.AREA = 0.0;
-		opt2.WT = sv.mass;
-
-		std::vector<DMPSite> sites;
-		ReadDMPLandingSiteData(sites);
-
-		bool found = false;
-		unsigned i;
-		for (i = 0; i < sites.size(); i++)
-		{
-			if (sites[i].name == DMPLandingSite)
-			{
-				found = true;
-				break;
-			}
-		}
-		if (!found)
-		{
-			DMPRes.ErrorMessage = "DTM: Landing site not in table (Error)";
-			Result = 0;
-			break;
-		}
-
-		opt2.TLATD = sites[i].Lat;
-		opt2.TLONG = sites[i].Lng;
-		opt2.TALTD = sites[i].Alt;
-		opt2.RAZ = sites[i].Azi;
-
-		if (opt2.WCGOMS != 0.0)
-		{
-			opt2.IFUEL = 1;
-		}
-		else
-		{
-			opt2.IFUEL = 2;
-		}
-		opt2.IPOUT = 0; //Debug option
-
-		DMP dmp;
-
-		dmp.Executive(opt2, DMPRes);
-
-		if (DMPRes.ErrorCode == 0)
-		{
-			DMPRes.Site = DMPLandingSite;
-			DMPRes.TIG -= sescnst.GMTLO;
-
-			//Calculate MM304 attitude
-			SV sv_MM304;
-			MATRIX3 Rot;
-			VECTOR3 R, V;
-			
-			sv_MM304 = coast_auto(DMPRes.sv_EI, -5.0*60.0, useNonSphericalGravity);
-			R = TEG2M50(sv_MM304.R);
-			V = TEG2M50(sv_MM304.V);
-
-			Rot = _M(cos(40.0*RAD), 0.0, sin(40.0*RAD), 0.0, 1.0, 0.0, -sin(40.0*RAD), 0.0, cos(40.0*RAD));
-
-			VECTOR3 z_unit = -unit(R);
-			VECTOR3 y_unit = unit(crossp(V, R));
-			VECTOR3 x_unit = unit(crossp(y_unit, z_unit));
-
-			MATRIX3 Rot2 = _M(x_unit.x, x_unit.y, x_unit.z,
-				y_unit.x, y_unit.y, y_unit.z,
-				z_unit.x, z_unit.y, z_unit.z);
-
-			MATRIX3 LVLHMatrix = tmat(Rot2);
-			MATRIX3 M50Matrix = mul(LVLHMatrix, Rot);
-
-			DMPRes.EIminus5Att.x = atan2(-M50Matrix.m32, M50Matrix.m22);
-			DMPRes.EIminus5Att.y = atan2(-M50Matrix.m31, M50Matrix.m11);
-			DMPRes.EIminus5Att.z = asin(M50Matrix.m21);
-
-			for (int i = 0; i < 3; i++)
-			{
-				if (DMPRes.EIminus5Att.data[i] < 0.0)
-				{
-					DMPRes.EIminus5Att.data[i] += PI2;
-				}
-			}
-			DMPRes.EIminus5Att *= DEG;
-		}
+		dmp.Run(dmpInputs);
 	}
 	break;
 	case 5: //Launch Targeting Processor
@@ -904,32 +834,6 @@ void ShuttleFDOCore::ReadDOPSLandingSiteData(std::vector<LOPTSite> &sites, bool 
 				temp.lng *= RAD;
 				sites.push_back(temp);
 				if (FirstThreeSites && sites.size() >= 3) break;
-			}
-		}
-	}
-}
-
-void ShuttleFDOCore::ReadDMPLandingSiteData(std::vector<DMPSite> &sites) const
-{
-	sites.clear();
-
-	std::ifstream myfile;
-	myfile.open(".\\Config\\MFD\\ShuttleFDOMFD\\LandingSites.txt");
-	if (myfile.is_open())
-	{
-		char Buffer[128];
-		DMPSite temp;
-
-		std::string line;
-		while (std::getline(myfile, line))
-		{
-			if (sscanf(line.c_str(), "%s %lf %lf %lf %lf", Buffer, &temp.Lat, &temp.Lng, &temp.Alt, &temp.Azi) == 5)
-			{
-				temp.name.assign(Buffer);
-				temp.Lat *= RAD;
-				temp.Lng *= RAD;
-				temp.Azi *= RAD;
-				sites.push_back(temp);
 			}
 		}
 	}
@@ -1105,9 +1009,11 @@ void ShuttleFDOCore::ExecuteMTT()
 		GetThrusterData(ManeuverTransferTable[i].thrusters, F, isp);
 		W_dot = F / isp;
 		//Inertial DV
-		man.DV_iner = ManeuverEvaluationTable.Maneuvers[i].V_after - ManeuverEvaluationTable.Maneuvers[i].sv_before.V;
+		man.DV_PEG7 = ManeuverEvaluationTable.Maneuvers[i].V_after - ManeuverEvaluationTable.Maneuvers[i].sv_before.V;
+		// Set PEG-7 flag
+		man.GuidanceMode = 1;
 		//Calculate burn time
-		dt_burn = sv_cur.mass / W_dot * (1.0 - exp(-length(man.DV_iner) * W_dot / F));
+		dt_burn = sv_cur.mass / W_dot * (1.0 - exp(-length(man.DV_PEG7) * W_dot / F));
 		//Estimate cutoff mass
 		cutoff_mass = sv_cur.mass - W_dot * dt_burn;
 
@@ -1152,8 +1058,8 @@ void ShuttleFDOCore::CalcDMT()
 	DMTINPUT input = DMTInputTable[DMT_MNVR - 1];
 	SV sv_cut;
 	MATRIX3 Rot;
-	VECTOR3 u_A, DV_LVLH, DV_iner_act;
-	double F, isp, P, LY, RY, p_T, y_T;
+	VECTOR3 CG, u_A, DV_LVLH, DV_iner_act;
+	double F, isp, P, LY, RY;
 	char Buffer[100], Buffer2[100];
 
 	//Column 1
@@ -1166,35 +1072,19 @@ void ShuttleFDOCore::CalcDMT()
 
 	sprintf_s(DMT.CODE, "%sE%02d%s", Buffer, DMT_MNVR, Buffer2);
 	DMT.TV_ROLL = input.TV_ROLL*DEG;
-	if (input.thrusters == FDODefs::THRUSTERS::OBP)
-	{
-		OMSTVC(_V(1071.75429, 0.0, 364.71665), true, P, LY, RY);
 
+	GetThrusterData(input.thrusters, F, isp);
+
+	// CG location in inches
+	CG = _V(1071.75429, 0.0, 364.71665); // TBD
+
+	OrbMech::ShuttleBodyBurnDirection(input.thrusters, CG, u_A, P, LY, RY);
+
+	if (input.thrusters == FDODefs::THRUSTERS::OBP || input.thrusters == FDODefs::THRUSTERS::OL || input.thrusters == FDODefs::THRUSTERS::OR)
+	{
 		DMT.TRIMS_P = P * DEG;
 		DMT.TRIMS_LY = LY * DEG;
 		DMT.TRIMS_RY = RY * DEG;
-
-		p_T = P - PITCH_BIAS;
-		y_T = 0.0;
-	}
-	else if (input.thrusters == FDODefs::THRUSTERS::OL || input.thrusters == FDODefs::THRUSTERS::OR)
-	{
-		OMSTVC(_V(1071.75429, 0.0, 364.71665), false, P, LY, RY);
-
-		DMT.TRIMS_P = P * DEG;
-		DMT.TRIMS_LY = LY * DEG;
-		DMT.TRIMS_RY = RY * DEG;
-
-		if (input.thrusters == FDODefs::THRUSTERS::OL)
-		{
-			p_T = P - PITCH_BIAS;
-			y_T = LY + YAW_BIAS;
-		}
-		else
-		{
-			p_T = P - PITCH_BIAS;
-			y_T = RY - YAW_BIAS;
-		}
 	}
 	else
 	{
@@ -1202,80 +1092,75 @@ void ShuttleFDOCore::CalcDMT()
 		DMT.TRIMS_P = 0.0;
 		DMT.TRIMS_LY = 0.0;
 		DMT.TRIMS_RY = 0.0;
-
-		p_T = -10.0 * RAD;
-		y_T = 0.0;
 	}
 	DMT.WEIGHT = input.sv_tig.mass / LBM2KG;
 	DMT.TIG = GETfromGMT(input.sv_tig.GMT);
-	
-	DMT.PEG4_C1 = 0.0;
-	DMT.PEG4_C2 = 0.0;
-	DMT.PEG4_HT = 0.0;
-	DMT.PEG4_PRPLT = 0.0;
-	DMT.PEG4_THETAT = 0.0;
 
 	Rot = OrbMech::LVLH_Matrix(input.sv_tig.R, input.sv_tig.V);
-	DV_LVLH = mul(Rot, input.DV_iner) / FPS2MPS;
 
-	// Round this, so that it agrees with the input for the Shuttle computer
-	DV_LVLH.x = round(DV_LVLH.x*10.0) / 10.0;
-	DV_LVLH.y = round(DV_LVLH.y*10.0) / 10.0;
-	DV_LVLH.z = round(DV_LVLH.z*10.0) / 10.0;
-	//Actual inertial DV vector
-	DV_iner_act = tmul(Rot, DV_LVLH) * FPS2MPS;
+	if (input.GuidanceMode == FDODefs::GUID::PEG4D)
+	{
+		// PEG-4D
+		DMT.PEG4_C1 = input.C1 / FPS2MPS;
+		DMT.PEG4_C2 = input.C2;
+		DMT.PEG4_HT = input.HT / NM2M;
+		DMT.PEG4_PRPLT = input.PRPLT / LBM2KG;
+		DMT.PEG4_THETAT = input.THETA * DEG;
 
-	DMT.PEG7_DV = DV_LVLH;
+		// Simulate burn
+		PEG4D peg4;
+		VECTOR3 VGO, REI, VEI, VMISS;
+		double TGO, MBO, DT, FWYAW;
 
-	u_A = _V(cos(y_T)*cos(p_T), sin(y_T), -cos(y_T)*sin(p_T));
+		peg4.OMSBurnPrediction(input.sv_tig.R, input.sv_tig.V, input.sv_tig.GMT, input.C1, input.C2, input.HT, input.THETA, input.PRPLT, F, isp, input.sv_tig.mass);
 
-	MATRIX3 MTP;
-	VECTOR3 u_D, VEC_BOD, RR_BOD, VEC_M50, RR_M50, YN, YT, vec_A, vec_B, RORB, VORB, Att;
-	double ROLL;
+		peg4.GetOutput(sv_cut.R, sv_cut.V, VGO, TGO, MBO, DT, REI, VEI, FWYAW, VMISS);
+		sv_cut.GMT = input.sv_tig.GMT + TGO;
+		sv_cut.mass = MBO;
+
+		DV_LVLH = mul(Rot, VGO) / FPS2MPS;
+		DV_iner_act = VGO;
+
+		DMT.PEG7_DV = DV_LVLH;
+	}
+	else
+	{
+		// PEG-7
+		DMT.PEG4_C1 = 0.0;
+		DMT.PEG4_C2 = 0.0;
+		DMT.PEG4_HT = 0.0;
+		DMT.PEG4_PRPLT = 0.0;
+		DMT.PEG4_THETAT = 0.0;
+
+		// Simulate burn
+
+		// Convert to LVLH
+		DV_LVLH = mul(Rot, input.DV_PEG7) / FPS2MPS;
+
+		// Round this, so that it agrees with the input for the Shuttle computer
+		DV_LVLH.x = round(DV_LVLH.x * 10.0) / 10.0;
+		DV_LVLH.y = round(DV_LVLH.y * 10.0) / 10.0;
+		DV_LVLH.z = round(DV_LVLH.z * 10.0) / 10.0;
+
+		// Actual inertial DV vector
+		DV_iner_act = tmul(Rot, DV_LVLH) * FPS2MPS;
+
+		DMT.PEG7_DV = DV_LVLH;
+	}
+
+	VECTOR3 u_D, VEC_BOD, VEC_M50, RORB, VORB, Att;
 
 	u_D = unit(DV_iner_act);
 	VEC_BOD = u_A;
-	if (abs(sin(y_T)) <= 0.999848)
-	{
-		RR_BOD = _V(0, 1, 0);
-	}
-	else
-	{
-		RR_BOD = _V(0, 0, -1);
-	}
 	RORB = TEG2M50(input.sv_tig.R);
 	VORB = TEG2M50(input.sv_tig.V);
 	VEC_M50 = TEG2M50(u_D);
-	ROLL = input.TV_ROLL + PI05;
-	RR_M50 = -unit(crossp(RORB, VORB));
-	YN = unit(crossp(VEC_BOD, RR_BOD));
-	YT = unit(crossp(VEC_M50, RR_M50))*sin(ROLL) - crossp(VEC_M50, unit(crossp(VEC_M50, RR_M50)))*cos(ROLL);
-	vec_A = crossp(VEC_BOD, YN);
-	vec_B = crossp(VEC_M50, YT);
-	
-	MTP = mul(OrbMech::tmat(_M(VEC_BOD.x, VEC_BOD.y, VEC_BOD.z, vec_A.x, vec_A.y, vec_A.z, -YN.x, -YN.y, -YN.z)), _M(VEC_M50.x, VEC_M50.y, VEC_M50.z, vec_B.x, vec_B.y, vec_B.z, -YT.x, -YT.y, -YT.z));
 
-	Att.z = asin(MTP.m12);
-	if (abs(cos(Att.z)) < 0.005)
-	{
-		Att.x = 0.0;
-		Att.y = atan2(MTP.m31, MTP.m33);
-	}
-	else
-	{
-		Att.y = atan2(-MTP.m13, MTP.m11);
-		Att.x = atan2(-MTP.m32, MTP.m22);
-	}
-
-	for (int i = 0;i < 3;i++)
-	{
-		if (Att.data[i] < 0) Att.data[i] += PI2;
-	}
+	Att = OrbMech::MatrixToPYRAngles(OrbMech::BurnAttitude(RORB, VORB, input.TV_ROLL, VEC_M50, VEC_BOD));
 
 	DMT.BURN_ATT = Att * DEG;
 	DMT.DVTOT = DMT.DV_M = length(DV_iner_act) / FPS2MPS;
 
-	GetThrusterData(input.thrusters, F, isp);
 	DMT.TGO = isp / F * input.sv_tig.mass*(1.0 - exp(-length(DV_iner_act) / isp));
 	DMT.VGO = u_A*DMT.DVTOT;
 
@@ -1414,7 +1299,7 @@ void ShuttleFDOCore::GetMTTGuidanceType(char* buf, FDODefs::GUID type) const
 	{
 		sprintf_s(buf, 100, "M50");
 	}
-	else if (type == FDODefs::GUID::P7)
+	else if (type == FDODefs::GUID::PEG7)
 	{
 		sprintf_s(buf, 100, "P7");
 	}
@@ -1427,7 +1312,7 @@ void ShuttleFDOCore::GetMTTGuidanceType(char* buf, FDODefs::GUID type) const
 FDODefs::GUID ShuttleFDOCore::GetMTTGuidanceType(const std::string& type) const
 {
 	if (type == "M50") return FDODefs::GUID::M50;
-	else if (type == "P7") return FDODefs::GUID::P7;
+	else if (type == "P7") return FDODefs::GUID::PEG7;
 	else return FDODefs::GUID::NOGUID;
 }
 
@@ -1511,6 +1396,33 @@ void ShuttleFDOCore::GetDMTManeuverID(char *buf, const char *name)
 	}
 }
 
+void ShuttleFDOCore::TransferDMPToDMT(int sol)
+{
+	DMPOutputTable* tab = &dmpData.OutputData[sol - 1];
+
+	if (tab->ErrorCode != 0) return;
+
+	DMTInputTable.clear();
+
+	DMTINPUT temp;
+
+	temp.sv_tig = tab->transferData.sv_TIG;
+	temp.GuidanceMode = tab->transferData.guidanceFlag;
+	temp.DV_PEG7 = tab->transferData.PEG7_DV;
+	temp.C1 = tab->transferData.PEG4_C1;
+	temp.C2 = tab->transferData.PEG4_C2;
+	temp.HT = tab->transferData.PEG4_HT;
+	temp.THETA = tab->transferData.PEG4_THETAT;
+	temp.PRPLT = tab->transferData.PEG4_PL;
+	temp.TV_ROLL = tab->transferData.TV_ROLL;
+	temp.thrusters = tab->transferData.thruster;
+	temp.comment = "DO";
+
+	DMTInputTable.push_back(temp);
+
+	dmpTransferFlag = true;
+}
+
 void ShuttleFDOCore::SetLaunchDay()
 {
 	int Y, D, H, M;
@@ -1560,30 +1472,6 @@ void ShuttleFDOCore::SetLaunchTime(int H, int M, double S)
 	sescnst.Hours = H;
 	sescnst.Minutes = M;
 	sescnst.launchdateSec = S;
-}
-
-void ShuttleFDOCore::OMSTVC(VECTOR3 CG, bool parallel, double &P, double &LY, double &RY)
-{
-	double A, B, C, D, R1;
-
-	A = 1518.0 - CG.x;
-	B = CG.y - 88.0;
-	C = 492.0 - CG.z;
-	D = CG.y + 88.0;
-	R1 = sqrt(A*A + C*C);
-
-	if (parallel == false)
-	{
-		P = PITCH_BIAS - atan2(C, A);
-		LY = -YAW_BIAS + atan2(D, R1);
-		RY = YAW_BIAS + atan2(B, R1);
-	}
-	else
-	{
-		P = PITCH_BIAS - atan2(C, A);
-		LY = -5.7*RAD + atan2(CG.y, R1);
-		RY = 5.7*RAD + atan2(CG.y, R1);
-	}
 }
 
 MATRIX3 MATRIX(VECTOR3 A, VECTOR3 B, VECTOR3 C)

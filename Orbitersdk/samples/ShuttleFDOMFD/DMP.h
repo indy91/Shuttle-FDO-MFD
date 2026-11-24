@@ -22,6 +22,9 @@
 
 #include "Orbitersdk.h"
 #include "OrbMech.h"
+#include <vector>
+#include <string>
+#include "fdoutils.h"
 
 struct DMPSite //Runway threshold
 {
@@ -32,7 +35,41 @@ struct DMPSite //Runway threshold
 	double Azi = 0.0;
 };
 
-struct DMPOptions
+struct DeorbitConstraints
+{
+	DeorbitConstraints();
+
+	double TDOOR;				// Time before D/O TIG that the payload bay doors (PLBD) are to be closed
+	FDODefs::THRUSTERS INGPR;	// Primary thruster
+	FDODefs::THRUSTERS INGBU;	// Backup thruster
+	int TRIMS;					// 0 = system parameters, 1 = computed
+	int PROPUSAGE;				// 1 = fuel wasting, 2 = in-plane
+	FDODefs::GUID GUIDMODE;		// PEG-4D or PEG-7
+	double TVROLL;				// Thrust vector roll at TIG, degrees
+	double C1;					// First guess value for C1. Usually set to zero.
+	double C2;					// First guess value for C2. Usually set to zero.
+	double REI;					// First guess value for REI. Usually set to zero.
+	double TFF;					// Time of free fall from burnout (B/O) to EI, seconds
+	double MM303_DT;			// Time from B/O to MM303, seconds
+	double MM304_DT;			// Time from MM304 to EI, seconds
+	double MM303_ALPHA;			// Angle of attack at MM303, degrees
+	double MM304_ALPHA;			// Angle of attack at MM304, degrees
+	double MM303_BETA;			// Angle of sideslip at MM303, degres
+	double MM304_BETA;			// Angle of sideslip at MM304, degress
+	double MM303_PHI;			// Bank angle at MM303, degrees
+	double MM304_PHI;			// Bank angle at MM304, degrees
+	int NCYCLE;					// Number of guidance cycles following closed loop guidance	initiation during which a zero deg roll command is output
+	double D23C;				// Targeted drag acceleration at velocity VB1 (17,000 fps), ft/sec^2
+	int ELEVON_SCHEDULE;		// TBD
+	int ATMOS;					// Atmospheric wind model
+	double VR;					// Redesignation velocity, ft/s
+	std::string PLSID;			// Primary runway identifier
+	int PLS_APPR;				// 0 = HAC overhead, 1 = straight-in
+	std::string RLSID;			// Redesignation runway identifier
+	int RLS_APPR;				// 0 = HAC overhead, 1 = straight-in
+};
+
+struct DTMOptions
 {
 	//TIG mode selected flag. 0 = TIG fixed, 1 = TIG free
 	int ITIGFR = 1;
@@ -44,18 +81,18 @@ struct DMPOptions
 	int IFUEL = 2;
 	//Weight of OMS to be burned
 	double WCGOMS = 0.0;
-	//Primary and backup engine config (16 = 2OMS, 14 = 1OMS, 12 = RCS)
-	int INGPR = 16, INGBU = 14;
+	//Primary and backup engine config
+	FDODefs::THRUSTERS INGPR = FDODefs::THRUSTERS::OBP, INGBU = FDODefs::THRUSTERS::OL;
 	//Ordinate intercept on VV-VH target line
 	double C1IP = 0.0;
 	//Slope of the VV-VH target line
 	double C2IP = 0.0;
 	//Minimum allowed free fall time
-	double TFFMIN = 9.0*60.0;
+	double TFFMIN = 9.0 * 60.0;
 	//Range target from EI to landing site
 	double RNGIP = 0.0;
-	//PEG guidance option (3 = PEG4, 7 = PEG7)
-	int KDGUID = 3;
+	//PEG guidance option
+	FDODefs::GUID KDGUID = FDODefs::GUID::PEG4D;
 
 	//DTMVEC
 	//Input state vector
@@ -66,6 +103,8 @@ struct DMPOptions
 	double AREA;
 	//Weight
 	double WT;
+	// Mass Properties
+	VECTOR3 CG; // Center of gravity location, inches
 
 	//false = conic, true = integrated
 	bool INTEGF;
@@ -82,57 +121,222 @@ struct DMPOptions
 	//OMS one engine thrust
 	double FOMS = 6000.0 * 4.44822;
 	//RCS four engine thrust
-	double FRCS = 3614.74*4.44822;
+	double FRCS = 3614.74 * 4.44822;
 	//OMS one engine flow rate
-	double XMDOMS = 19.157088*0.45359237;
+	double XMDOMS = 19.157088 * 0.45359237;
 	//RCS four engine flow rate
-	double XMDRCS = 13.623*0.45359237;
+	double XMDRCS = 13.623 * 0.45359237;
+
+	// Additional inputs from DCT
+	DeorbitConstraints* DCT;
 };
 
-struct DMPResults
+struct DMPOutputTransferTable
 {
-	int ErrorCode = 0;
-	std::string ErrorMessage;
+	OrbMech::SV sv_TIG;
+	FDODefs::GUID guidanceFlag; // PEG4 or PEG7
+	FDODefs::THRUSTERS thruster; // OBP, OL, OR, PX4
 
-	std::string Site;
+	double PEG4_C1 = 0.0;
+	double PEG4_C2 = 0.0;
+	double PEG4_HT = 0.0;
+	double PEG4_THETAT = 0.0;
+	double PEG4_PL = 0.0;
 
-	//PEG4 targets
-	double TIG = 0.0;
-	double C1 = 0.0;
-	double C2 = 0.0;
-	double THETEI = 0.0;
-	double EIALT = 0.0;
-	double WCG = 0.0;
+	VECTOR3 PEG7_DV = _V(0, 0, 0);
 
-	double DVPR = 0.0;
-
-	double VEI = 0.0;
-	double cEI = 0.0;
-	double REI = 0.0;
-	std::string XR = "L0";
-
-	double OOP = 0.0;
-	double TFF = 0.0;
-	double HP = 0.0;
-
-	VECTOR3 VGO = _V(0, 0, 0); //LVLH components of velocity to be gained vector at ignition time
-	double DW = 0.0; //Propellant expended, lbs
-	VECTOR3 EIminus5Att = _V(0, 0, 0);
-
-	OrbMech::SV sv_EI;
+	double TV_ROLL = 0.0;
 };
 
-class DMP
+struct DMPOutputTable
+{
+	DMPOutputTable();
+
+	int ErrorCode; // -1 = no data, 0 = good data, >0 = error
+
+	// TARGETING DATA
+	DMPOutputTransferTable transferData;
+
+	// DISPLAY DATA
+
+	// Sequence number
+	int SEQ;
+	// GMT of input vector
+	double GMTV;
+	// MET of vector time
+	double METV;
+	// TIG mode selected flag
+	std::string TGMD;
+	// Propellant usage
+	std::string PROPUSAGE;
+	// PEG guidance option
+	std::string GMODE;
+	// TBD: RELMAT
+	// DCT Column number
+	int COL;
+	// Primary engine config
+	std::string THRPR;
+	// Primary engine config
+	std::string THRBU;
+	double ROLLTIG;	// Roll TIG, degrees
+	double PREBANK;	// Prebank at MM304, degrees
+	VECTOR3 BurnAtt_I; // Inertial attitude (RPY) at ignition, degrees
+	VECTOR3 BurnAtt_H; // LVLH attitude (RPY) at ignition, degrees
+	double GMT_MM303;		// GMT at MM303, seconds
+	VECTOR3 MM303_Att_I; // Inertial attitude (RPY) at MM303, degrees
+	VECTOR3 MM303_Att_H; // LVLH attitude (RPY) at MM303, degrees
+	double GMT_MM304;		// GMT at MM304, seconds
+	VECTOR3 MM304_Att_I; // Inertial attitude (RPY) at MM304, degrees
+	VECTOR3 MM304_Att_H; // LVLH attitude (RPY) at MM304, degrees
+
+	// OMS trims
+	std::string TRIMS_SRC;
+	double TRIMS_LP;
+	double TRIMS_RP;
+	double TRIMS_LY;
+	double TRIMS_RY;
+
+	// Threshold
+	double MET_TIG_THRESH;
+	// GMT TIG
+	double GMT_TIG;
+	// MET TIG
+	double MET_TIG;
+
+	double WTIG;	// Weight at TIG, lbs
+	double DVIMP;	// Impulsive DV, ft/s
+	double HIG;		// Height of ignition, NM
+	double TA;		// True anomaly at ignition, deg
+
+	// PEG4 targets
+	// ft/s
+	double PEG4_C1;
+	// nd
+	double PEG4_C2;
+	double PEG4_HT;
+	double PEG4_THETAT;
+	double PEG4_PL;
+
+	// PEG 7 targets
+	VECTOR3 PEG7_DV_LVLH; // ft/s
+
+	// Primary
+	std::string PLSID;
+	double DVT_PR;	// Primary solution total DV, ft/s
+	double WPBO;	// Primary solution weight at burnout, lbs
+	double OFUP;	// Primary solution weight burned, lbs
+	double HP_PR;
+	double DTB_PR;
+	double TFF_PR;
+	double OOP_PR;
+	double GMTEI_PR;
+	double METEI_PR;
+	double VEI_PR_ETG;
+	double GEI_PR_ETG;
+	double REI_PR_ETG;
+	double VEI_PR_ACT;
+	double GEI_PR_ACT;
+	double REI_PR_ACT;
+	char XR_PR_DIR; // L or R
+	double XR_PR;
+
+	// Backup
+	std::string RLSID;
+	double DVT_BU;	// Backup solution total DV, ft/s
+	double WBBO;	// Backup solution weight at burnout, lbs
+	double OFUB;	// Backup solution weight burned, lbs
+	double HP_BU;
+	double DTB_BU;	// Backup burn time, seconds
+	double TFF_BU;
+	double OOP_BU;
+	double GMTEI_BU;
+	double METEI_BU;
+	double VEI_BU_ETG;
+	double GEI_BU_ETG;
+	double REI_BU_ETG;
+	double VEI_BU_ACT;
+	double GEI_BU_ACT;
+	double REI_BU_ACT;
+	char XR_BU_DIR; // L or R
+	double XR_BU;
+
+	// Error and diagnostic
+	std::string ErrorMessage;
+	int MDIAG;		// Max iterations diagnostics flag
+	int BDIAG;		// PEG diagnostics
+	int TDIAG;		// TFF diagnostics
+	int VDIAG;		// Vector acceptability
+};
+
+struct DMPDataTables
+{
+	// 6 constraint tables, 1 landing site table, 20 outputs
+
+	DeorbitConstraints Constraints[6];
+	std::vector<DMPSite> LST;
+	DMPOutputTable OutputData[20];
+	int SeqCounter = 1; // Continuous sequence counter
+};
+
+struct DMPInputs
+{
+	DMPInputs();
+
+	// MANUAL INPUTS
+	// TIG mode selected flag. 0 = TIG fixed, 1 = TIG free
+	int ITIGFR;
+	// Deorbit ignition time (MET, for TIG fixed)
+	double TIG;
+	// Deorbit threshold time (MET, for TIG free)
+	double TTHRSH;
+	// Weight of OMS to be burned
+	double WCGOMS;
+	// Selected constraints table (1-6)
+	int COL;
+	// Output solution (1-20)
+	int SOL;
+
+	// false = conic, true = integrated
+	bool INTEGF;
+
+	// SV
+	OrbMech::SV sv;
+
+	// Mass Properties
+	VECTOR3 CG; // Center of gravity location, inches
+
+	// DATA
+	DMPDataTables* tab = NULL;
+};
+
+// Wrapper class around DTM
+class DeorbitManeuverPlanningProcessor
 {
 public:
-	DMP();
+	DeorbitManeuverPlanningProcessor(OrbMech::SessionConstants& scnst);
 
-	void Executive(const DMPOptions &opt, DMPResults &res);
+	void Run(const DMPInputs& in);
+
+	// Utility function to load the landing site table
+	static int ReadDMPLandingSiteData(std::vector<DMPSite>& sites);
+protected:
+	int GetLandingSite(const std::string& name, const std::vector<DMPSite>& LST, DMPSite& site) const;
+
+	OrbMech::SessionConstants& sesconst;
+};
+
+// Deorbit Targeting Module
+class DTM
+{
+public:
+	DTM(OrbMech::SessionConstants& scnst);
+
+	void Executive(const DTMOptions& opt, DMPOutputTable& res);
 protected:
 	//DTM2 executive routine (TIG free)
-	void DTM2(DMPResults &res);
+	void DTM2(DMPOutputTable& res);
 	//DTM4 executive routine (TIG fixed)
-	void DTM3(DMPResults &res);
+	void DTM3(DMPOutputTable& res);
 	//DTM4 executive routine (impulsive minimum DV solution)
 	void DTM4();
 	//DTM5 executive routine (basic targeting)
@@ -159,7 +363,7 @@ protected:
 	//Segment 1
 	//Initialization and units conversion task
 	void DTT1();
-	void GEOD(double GHD, double GPHID, double &GR, double &GPHIC);
+	void GEOD(double GHD, double GPHID, double& GR, double& GPHIC);
 
 	//Segment 2
 	//Minimum DV
@@ -169,12 +373,12 @@ protected:
 
 	//Segment 6
 	//Error messages
-	void DTMER(DMPResults &res);
+	void DTMER(DMPOutputTable& res);
 
 	//Segment 7
 	//Propagate state vector to ignition time or to entry interface
 	void DTT7();
-	void UPDTV(VECTOR3 RS, VECTOR3 VS, double TS, double TF, VECTOR3 &RF, VECTOR3 &VF);
+	void UPDTV(VECTOR3 RS, VECTOR3 VS, double TS, double TF, VECTOR3& RF, VECTOR3& VF);
 
 	//Segment 8
 	//LVLH reference frame
@@ -188,7 +392,7 @@ protected:
 	//Impulsive burn deorbit solution
 	void DTT11();
 	//Conic intercept
-	void LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, double &DELTAT, int &KFLAG, VECTOR3 &V0, VECTOR3 &V1);
+	void LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, double& DELTAT, int& KFLAG, VECTOR3& V0, VECTOR3& V1);
 
 	//PEG
 	void DTT12();
@@ -216,14 +420,14 @@ protected:
 	//Earth-fixed to M50
 	MATRIX3 EF2MF(double TIME);
 	//Earth-fixed to geodetic
-	void EF2GD(VECTOR3 R, double &GLAT, double &XLON, double &XALT);
+	void EF2GD(VECTOR3 R, double& GLAT, double& XLON, double& XALT);
 	void EGRT();
 
 	//Segment 14
 	//Entry range
 	void DTT14();
-	void FVE(double VE, double &DTAE, double &FPAE);
-	void UpdateC1C2(double VE, double &C1, double &C2);
+	void FVE(double VE, double& DTAE, double& FPAE);
+	void UpdateC1C2(double VE, double& C1, double& C2);
 
 	//Null range error
 	void DTT15();
@@ -246,11 +450,13 @@ protected:
 	//Crossrange
 	void DTT24();
 	//Output
-	void DTMOT(DMPResults &res);
+	// void DTMOT(DMPResults& res);
 	//User display
-	void DTMPR(DMPResults &res);
+	// void DTMPR(DMPResults& res);
+	// New output calculations
+	void DTMNEW(DMPOutputTable& res);
 
-	DMPOptions opt;
+	DTMOptions opt;
 	char DebugBuffer[256];
 
 	//Flags
@@ -291,6 +497,10 @@ protected:
 	int NSYS;
 	//Max iterations diagnostics flag
 	int MITER;
+	// 0 = Normal solution, 1 = no physical solution in LTVCON, 2 = hyperbolic trajectory in LTVCON, 3 = VGO=0, 4 = max iter exceeded, 5 = input thrusters N/a for PEG guidance
+	int KFLAG;
+	// Processing location ident
+	int PFLAG;
 	//Iterations required in DTT7 to converge on TEI for offset targeting
 	int XOFCN;
 	//Steering mode flag (false = nominal PEG4 turning rate, true = zero turning rate for inertial hold) - Same as KSTEER
@@ -378,8 +588,10 @@ protected:
 	double DELAZ;
 	//Actual range angle EI to landing site
 	double THETLS;
-	//Required entry range from DTT14, nautical miles
+	//Required entry range from DTT14, meters
 	double ETGRNG;
+	// Desired entry interface velocity
+	double VEIM;
 	//Desired range angle EI to landing site
 	double THELSD;
 	//Relative closing rate between the vehicle and landing site
@@ -446,8 +658,8 @@ protected:
 	VECTOR3 ATPBU;
 	//Unit vector in thrust direction for primary system. COM(22)
 	VECTOR3 ATPPR;
-	//Engine configuration flag in PEG (1 = RCS, 14 = one OMS, 16 = two OMS)
-	int KDTHR;
+	//Engine configuration flag in PEG
+	// int KDTHR;
 	//PEG TIG state initialization flag ICOM(794)
 	//bool KITER = true;
 
@@ -478,127 +690,33 @@ protected:
 	//LVLH DV component COM(561-563)
 	VECTOR3 VGO;
 
-	/*
-	//PEG COMMON
-
-	//Estimated thrust acceleration. PEGCOM(4)
-	double ATR;
-	//Fractional multiplier of orbit rate PEGCOM(5)
-	double CLMDXZ;
-	//Change in accumulated sensed velocity. PEGCOM(8)
-	VECTOR3 DVSS;
-	//Saved thrust value for selected system PEGCOM(11)
-	double FTS;
-	//Scalar damping factor applied to VMISS to correct VGO PEGCOM(19)
-	double RHOO;
-	//Delta-t of RCS during parallel burn. PEGCOM(20)
-	double TBRCS = 0.0;
-	//Previous value of guidance time PEGCOM(21)
-	double TGDP;
-	//Reference time of XLAM and XLDA PEGCOM(23)
-	double TLAM;
-	//Reference time of XLAMC and XLAMDC PEGCOM(24)
-	double TLAMC;
-	//RCS cutoff time during AOA. PEGCOM(26)
-	double TRCSOF;
-	//Current guidance time PEGCOM(27)
-	double TTT;
-	//Unit vector normal to desired trajectory plane PEGCOM(29)
-	VECTOR3 UYY;
-	//Saved value of total effective exhaust velocity PEGCOM(33)
-	double VEXS;
-	//Inertial velocity to be gained PEGCOM(37)
-	VECTOR3 VGOP;
-	//Predicted thrust cutoff velocity PEGCOM(40)
-	VECTOR3 VP;
-	//Previous pass sensed velocity PEGCOM(43)
-	VECTOR3 VSP;
-	//Unit position vector in VGO direction. PEGCOM(46)
-	VECTOR3 XLAM;
-	//Unit position vector in VGO direction. PEGCOM(49)
-	VECTOR3 XLAMC;
-	//Unit velocity vector in VGO direction. PEGCOM(52)
-	VECTOR3 XLAMDC;
-	//Unit velocity vector in VGO direction PEGCOM(55)
-	VECTOR3 XLDA;
-	//Fractional multiplier of orbit rate PEGCOM(58)
-	double XLDXZ;
-	//Current mass of vehicle PEGCOM(59)
-	double XMASSE;
-	//Desired mass of vehicle at thrust cutoff PEGCOM(60)
-	double XMBO;
-	//Current mass flow rate PEGCOM(61)
-	double XMDOT;
-	//Unit vector normal to trajectory plane PEGCOM(68)
-	VECTOR3 UYD;
-
-	//Abort guidance flag
-	bool KABORT = false;
-	//Active guidance termination flag IPGCOM(28)
-	bool KCUTOF;
-	//PEG error indicator flag IPGCOM(29)
-	int KFLAG;
-	//Out of plane fuel depletion flag IPGCOM(30)
-	bool KFUELD;
-	//PEG solution convergence flag IPGCOM(31)
-	bool KSTOP;
-	//Number of PEG calls per guidance cycles. IPGCOM(32)
-	int NCYC;
-	//Number of OMS used in two phase maneuver IPGCOM(35)
-	int NOMS;
-	//Number of active guidance thrust phases used. IPGCOM(36)
-	int NPHASE;
-
-	//Flag for FWYAW computation. PO3CM(1)
-	bool IYAW;
-	//Intermediate thrust integral variable. PO3COM(2)
-	double QPRIME;
-	//Final position vector computed in precise predict. PO3COM(3)
-	VECTOR3 RC2;
-	//Position to go vector including range bias. PO3COM(6)
-	VECTOR3 RGO;
-	//Predicted thrust cutoff position. PO3COM(9)
-	VECTOR3 RP;
-	//Burn centroid delta-t. PO3COM(12)
-	double TIJOL;
-	//Twice the thrust integral from 0 to T plus 0 to TGO. PO3COM(13)
-	double TIS;
-	//Ratio of mass to mass flow rate. PO3COM(14)
-	double TAU;
-	//Previous predicted burnout time value. PO3COM(15)
-	double TPREV;
-	//Predicted cutoff velocity from precise predict. PO3COM(21)
-	VECTOR3 VC2;
-	*/
+	OrbMech::SessionConstants& sesconst;
 
 	//Constants
 	//Distance from runway to TAEM alinement circle
-	const double DBARR = 31993.0*0.3048;
+	const double DBARR = 31993.0 * 0.3048;
 	//Alinement circle radius
-	const double RTURNN = 20000.0*0.3048;
+	const double RTURNN = 20000.0 * 0.3048;
 
-	//Range convergence tolerance (0.0167°)
-	const double RNGTOL = 0.00029147;
+	//Range convergence tolerance (0.00935 deg)
+	const double RNGTOL = 1.44862e-4; // Source: FDO Console Handbook Volume IV, PDF page 171
 	//Tolerance used for increasing free fall time
 	const double TFFTOL = 10.0;
 	//Initial value of TIG adjustment
 	const double DTIGO = 100.0;
 	//Maximum value of TIG adjustment
-	const double DTGMAX = 200.0;
+	const double DTGMAX = 240.0; // Source: FDO Console Handbook Volume IV, PDF page 171
 
-	//Weight tolerance on equal OMS check
-	const double DWTOL = 25.0*0.45359237;
-	//Tolerance on equal yaw angle check (1°)
-	const double DSITOL = 0.01745329;
-	//Tolerance on gamma convergence (0.01°)
-	const double GAMTOL = 0.0001745329;
-
-	//GOLPAR constants array (1°, 1°, DVMAX, 0°, 360°)
-	const double SSS[5] = { 0.01745329, 0.01745329, 5000.0*0.3048, 0.0, 6.283185 };
+	//Weight tolerance on equal OMS check (50 lbs)
+	const double DWTOL = 50.0 * 0.45359237; // Source: FDO Console Handbook Volume IV, PDF page 171
+	//Tolerance on equal yaw angle check (0.5 deg)
+	const double DSITOL = 8.72664e-03; // Source: FDO Console Handbook Volume IV, PDF page 171
+	//Tolerance on gamma convergence (0.001 deg)
+	const double GAMTOL = 1.74532e-5;
+	//GOLPAR constants array (1°, 1°, DVMAX, 30 deg minimum, 350 deg maximum)
+	const double SSS[5] = { 0.01745329, 0.01745329, 5000.0 * 0.3048, 5.23598e-1, 6.10865e0 }; // Source: FDO Console Handbook Volume IV, PDF page 171
 	//Maximum iterations during initialization
-	const int NMAX1 = 10;
-	//Maximum PEG iterations
-	const int NMAX2 = 1;
+	const int NMAX1 = 50; // Source: FDO Console Handbook Volume IV, PDF page 171
 	//Number of steps used in gravity prediction
 	const int NSEG = 20;
 	//Factor for computing the damping factor applied to VMISS for correcting VGO
@@ -607,7 +725,7 @@ protected:
 	const double SMISSI = 0.001;
 	//Guidance delta time before thrust termination
 	const double TGOMIN = 6.0;
-	//Circular orbir rate multiplier for PEG
+	//Circular orbit rate multiplier for PEG
 	const double XLD = 0.0;
 	//Maximum time step for gravity prediction
 	const double DTMAXX = 25.0;
@@ -616,9 +734,9 @@ protected:
 	//GOLPAR constant
 	const double GGOL = 0.381966;
 	//OMS propellant tolerance
-	const double WBIAS = 192.38*0.45359237;
-	//Initial theta EI for TIG fixed mode (73°)
-	const double THEIIP = 1.27409;
+	const double WBIAS = 192.38 * 0.45359237;
+	//Initial theta EI for TIG fixed mode (115 deg)
+	const double THEIIP = 2.00712;
 
 	//Crossrange computation tolerance
 	const double CRTOL = 0.0001;
@@ -648,15 +766,15 @@ protected:
 	//const double FVECON_RNGG[5] = { 24926650.0*0.3048, 24847060.0*0.3048, 24864070.0*0.3048, 24873190.0*0.3048, 24984800.0*0.3048 }; //FDS
 	//const int FVECON_LENGTH = 5;
 
-	const double FVECON_VEL[3] = { 25200.0*0.3048, 25729.0*0.3048, 26415.0*0.3048 }; //Simple curve fit for steep target line 
-	const double FVECON_FPA[3] = { -0.4*RAD, -1.19*RAD, -2.05*RAD }; //Simple curve fit for steep target line 
-	const double FVECON_RNGG[3] = { 4400.0*1852.0, 26479710.0*0.3048, 4400.0*1852.0 }; //Based on STS-1 figure
+	const double FVECON_VEL[3] = { 25200.0 * 0.3048, 25729.0 * 0.3048, 26415.0 * 0.3048 }; //Simple curve fit for steep target line 
+	const double FVECON_FPA[3] = { -0.4 * RAD, -1.19 * RAD, -2.05 * RAD }; //Simple curve fit for steep target line 
+	const double FVECON_RNGG[3] = { 4400.0 * 1852.0, 26479710.0 * 0.3048, 4400.0 * 1852.0 }; //Based on STS-1 figure
 	const int FVECON_LENGTH = 3;
 
 	//Global constants
 	const double POLRAD = 6.37101e6;
 	const double EQRAD = 6.37101e6;
-	const double EIALT = 400000.0*0.3048;
+	const double EIALT = 400000.0 * 0.3048;
 	const double XMU = 398600439968871.2;
 	const double ELLIPT = 0.0;
 	const double EARTHR = PI2 / 86164.10132;

@@ -19,20 +19,265 @@
   **************************************************************************/
 
 #include "DMP.h"
-#include "PEG4.h"
+#include "PEG4D.h"
+#include "PEG7.h"
 
-DMP::DMP()
+DeorbitConstraints::DeorbitConstraints()
+{
+	// Typical column 1
+
+	TDOOR = 2.0 * 3600.0 + 40.0 * 60.0;
+	INGPR = FDODefs::THRUSTERS::OBP;
+	INGBU = FDODefs::THRUSTERS::OL;
+	TRIMS = 0;
+	PROPUSAGE = 2;
+	GUIDMODE = FDODefs::GUID::PEG4D;
+	TVROLL = 180.0;
+	C1 = 0.0;
+	C2 = 0.0;
+	REI = 0.0;
+	TFF = 9.0 * 60.0;
+	MM303_DT = 2.0 * 60.0;
+	MM304_DT = 5.0 * 60.0;
+	MM303_ALPHA = 40.0;
+	MM304_ALPHA = 40.0;
+	MM303_BETA = 0.0;
+	MM304_BETA = 0.0;
+	MM303_PHI = 0.0;
+	MM304_PHI = 0.0;
+	NCYCLE = 8;
+	D23C = 28.27;
+	ELEVON_SCHEDULE = -3;
+	ATMOS = 5;
+	VR = 0.0;
+	PLSID = "EDW22";
+	PLS_APPR = 0;
+	RLSID = "EDW04";
+	RLS_APPR = 0;
+}
+
+DMPOutputTable::DMPOutputTable()
+{
+	ErrorCode = -1;
+	SEQ = 0;
+	GMTV = 0.0;
+	METV = 0.0;
+	COL = 0;
+	ROLLTIG = 0.0;
+	PREBANK = 0.0;
+	BurnAtt_H = BurnAtt_I = _V(0, 0, 0);
+	MM303_Att_H = MM303_Att_I = MM304_Att_H = MM304_Att_I = _V(0, 0, 0);
+	MET_TIG_THRESH = 0.0;
+	GMT_TIG = 0.0;
+	MET_TIG = 0.0;
+	GMT_MM303 = 0.0;
+	GMT_MM304 = 0.0;
+	TRIMS_LP = 0.0;
+	TRIMS_RP = 0.0;
+	TRIMS_LY = 0.0;
+	TRIMS_RY = 0.0;
+	WTIG = 0.0;
+	DVIMP = 0.0;
+	HIG = 0.0;
+	TA = 0.0;
+	PEG4_C1 = 0.0;
+	PEG4_C2 = 0.0;
+	PEG4_HT = 0.0;
+	PEG4_THETAT = 0.0;
+	PEG4_PL = 0.0;
+	PEG7_DV_LVLH = _V(0, 0, 0);
+	DVT_PR = 0.0;
+	WPBO = 0.0;
+	OFUP = 0.0;
+	HP_PR = 0.0;
+	DTB_PR = 0.0;
+	TFF_PR = 0.0;
+	OOP_PR = 0.0;
+	GMTEI_PR = 0.0;
+	METEI_PR = 0.0;
+	VEI_PR_ETG = 0.0;
+	GEI_PR_ETG = 0.0;
+	REI_PR_ETG = 0.0;
+	VEI_PR_ACT = 0.0;
+	GEI_PR_ACT = 0.0;
+	REI_PR_ACT = 0.0;
+	XR_PR = 0.0;
+	XR_PR_DIR = ' ';
+	DVT_BU = 0.0;
+	WBBO = 0.0;
+	OFUB = 0.0;
+	HP_BU = 0.0;
+	DTB_BU = 0.0;
+	TFF_BU = 0.0;
+	OOP_BU = 0.0;
+	GMTEI_BU = 0.0;
+	METEI_BU = 0.0;
+	VEI_BU_ETG = 0.0;
+	GEI_BU_ETG = 0.0;
+	REI_BU_ETG = 0.0;
+	VEI_BU_ACT = 0.0;
+	GEI_BU_ACT = 0.0;
+	REI_BU_ACT = 0.0;
+	XR_BU = 0.0;
+	XR_BU_DIR = ' ';
+	MDIAG = 0;
+	BDIAG = 0;
+	TDIAG = 0;
+	VDIAG = 0;
+}
+
+DMPInputs::DMPInputs()
+{
+	ITIGFR = 1;
+	TIG = 0.0;
+	TTHRSH = 0.0;
+	WCGOMS = 0.0;
+	COL = 1;
+	SOL = 1;
+	INTEGF = false;
+
+	CG = _V(1071.75429, 0.0, 364.71665);
+}
+
+DeorbitManeuverPlanningProcessor::DeorbitManeuverPlanningProcessor(OrbMech::SessionConstants& scnst) : sesconst(scnst)
 {
 
 }
 
-void DMP::Executive(const DMPOptions &opt, DMPResults &res)
+void DeorbitManeuverPlanningProcessor::Run(const DMPInputs& in)
+{
+	// Get constraints table
+	if (in.COL < 1 || in.COL > 6)
+	{
+		// Error return
+		return;
+	}
+	DeorbitConstraints* dct = &in.tab->Constraints[in.COL - 1];
+
+	// Sanity check solution number
+	if (in.SOL < 1 || in.SOL > 20)
+	{
+		// Error return
+		return;
+	}
+
+	DMPOutputTable* data = &in.tab->OutputData[in.SOL - 1];
+
+	// Get landing site
+	DMPSite site;
+	if (GetLandingSite(dct->PLSID, in.tab->LST, site))
+	{
+		// Error: Landing site not found
+		data->ErrorMessage = "DTM: Landing site not in table (Error)";
+		return;
+	}
+
+	DTMOptions opt;
+
+	opt.ITIGFR = in.ITIGFR;
+	if (in.ITIGFR == 0)
+	{
+		opt.TIG = in.TIG + sesconst.GMTLO;
+		opt.TTHRSH = 0.0;
+	}
+	else
+	{
+		opt.TIG = 0.0;
+		opt.TTHRSH = in.TTHRSH + sesconst.GMTLO;
+	}
+	opt.IFUEL = dct->PROPUSAGE;
+	opt.WCGOMS = in.WCGOMS;
+	opt.INGPR = dct->INGPR;
+	opt.INGBU = dct->INGBU;
+	opt.C1IP = dct->C1;
+	opt.C2IP = dct->C2;
+	opt.TFFMIN = dct->TFF;
+	opt.RNGIP = dct->REI;
+	opt.KDGUID = dct->GUIDMODE;
+
+	opt.TIMEC = in.sv.GMT;
+	opt.XYZI = in.sv.R;
+	opt.XYZID = in.sv.V;
+	opt.CD = 2.0;
+	opt.AREA = 0.0; // TBD
+	opt.WT = in.sv.mass;
+	opt.CG = in.CG;
+	opt.INTEGF = in.INTEGF;
+	opt.IPOUT = 0; // TBD: From constants file
+	opt.TLATD = site.Lat;
+	opt.TLONG = site.Lng;
+	opt.TALTD = site.Alt;
+	opt.RAZ = site.Azi;
+
+	opt.DCT = dct;
+
+	DTM dtm(sesconst);
+
+	DMPOutputTable res;
+	dtm.Executive(opt, res);
+
+	// Store results
+	*data = res;
+	data->SEQ = in.tab->SeqCounter;
+	in.tab->SeqCounter++;
+	data->COL = in.COL;
+}
+
+int DeorbitManeuverPlanningProcessor::ReadDMPLandingSiteData(std::vector<DMPSite>& sites)
+{
+	sites.clear();
+
+	std::ifstream myfile;
+	myfile.open(".\\Config\\MFD\\ShuttleFDOMFD\\LandingSites.txt");
+	if (myfile.is_open())
+	{
+		char Buffer[128];
+		DMPSite temp;
+
+		std::string line;
+		while (std::getline(myfile, line))
+		{
+			if (sscanf(line.c_str(), "%s %lf %lf %lf %lf", Buffer, &temp.Lat, &temp.Lng, &temp.Alt, &temp.Azi) == 5)
+			{
+				temp.name.assign(Buffer);
+				temp.Lat *= RAD;
+				temp.Lng *= RAD;
+				temp.Azi *= RAD;
+				sites.push_back(temp);
+			}
+		}
+	}
+	return 0;
+}
+
+int DeorbitManeuverPlanningProcessor::GetLandingSite(const std::string& name, const std::vector<DMPSite>& LST, DMPSite& site) const
+{
+	unsigned i;
+	for (i = 0; i < LST.size(); i++)
+	{
+		if (LST[i].name == name)
+		{
+			site = LST[i];
+			return 0;
+		}
+	}
+	return 1;
+}
+
+DTM::DTM(OrbMech::SessionConstants& scnst) : sesconst(scnst)
+{
+	VEIM = 0.0;
+	PFLAG = 0;
+}
+
+void DTM::Executive(const DTMOptions& opt, DMPOutputTable& res)
 {
 	//Null some variables
 	for (int i = 0; i < 10; i++)
 	{
 		AAA[i] = 0.0;
 	}
+	PFLAG = 0;
 
 	//Save options
 	this->opt = opt;
@@ -48,6 +293,7 @@ DMP_DTM_1:
 	//Initialization and units conversion task
 	res.ErrorMessage = "";
 	DTT1();
+	PFLAG = 1; // Initialization complete
 	if (IMSG > 0)
 	{
 		goto DMP_DTM_4;
@@ -62,6 +308,7 @@ DMP_DTM_1:
 		//Compute a TIG fixed solution
 		DTM3(res);
 	}
+	PFLAG = 2;
 	if (IMSG > 0) goto DMP_DTM_4;
 DMP_DTM_2:
 	if (this->opt.TIG < this->opt.TTHRSH)
@@ -85,11 +332,14 @@ DMP_DTM_2:
 	}
 	//Compute LVLH components of primary system DV
 	VGO = mul(OrbMech::LVLH_Matrix(RAAA, VA), VG);
+	// Build output table
+	DTMNEW(res);
 	//Build position/velocity phase tables and summary table
-	DTMOT(res);
+	// DTMOT(res);
 	//Print primary solution output display
-	DTMPR(res);
+	// DTMPR(res);
 	//PEG guidance used to compute backup solution
+	NSYS = 2; // TBD: Is this the right place for this?
 	DTT12();
 	if (IMSG > 6)
 	{
@@ -116,9 +366,15 @@ DMP_DTM_4:
 			goto DMP_DTM_2;
 		}
 	}
+	// Build output table
+	DTMNEW(res);
+	// Build position/velocity phase tables and summary table
+	// DTMOT(res);
+	// Print backup solution output display
+	// DTMPR(res);
 }
 
-void DMP::DTM2(DMPResults &res)
+void DTM::DTM2(DMPOutputTable& res)
 {
 	//Compute an in-plane minimum DV solution
 	DTM4();
@@ -212,7 +468,7 @@ DMP_DTM2_1:
 	DTM7();
 }
 
-void DMP::DTM3(DMPResults &res)
+void DTM::DTM3(DMPOutputTable& res)
 {
 	//Compute transfer angle to satisfy input range with impulsive data
 	DTM5();
@@ -247,7 +503,7 @@ void DMP::DTM3(DMPResults &res)
 	}
 }
 
-void DMP::DTM4()
+void DTM::DTM4()
 {
 	JJ = 1;
 	IMPULS = true;
@@ -274,7 +530,7 @@ void DMP::DTM4()
 	}
 }
 
-void DMP::DTM5()
+void DTM::DTM5()
 {
 	NCNT2 = 0;
 	NSYS = 1;
@@ -315,7 +571,7 @@ DTM_DTM5_2:
 
 	if (opt.IPOUT == 2)
 	{
-		sprintf_s(DebugBuffer, "DTM5: NCNT2 %d THETLS %lf THELSD %lf RNGTOL %lf", NCNT2, THETLS*DEG, THELSD*DEG, RNGTOL);
+		sprintf_s(DebugBuffer, "DTM5: NCNT2 %d THETLS %lf THELSD %lf RNGTOL %lf", NCNT2, THETLS * DEG, THELSD * DEG, RNGTOL);
 		oapiWriteLog(DebugBuffer);
 	}
 
@@ -342,7 +598,7 @@ DTM_DTM5_2:
 	}
 }
 
-void DMP::DTM6()
+void DTM::DTM6()
 {
 	IMPULS = false; //Not in the document
 	ITIGG = 0;
@@ -366,7 +622,7 @@ void DMP::DTM6()
 	}
 }
 
-void DMP::DTM7()
+void DTM::DTM7()
 {
 	//Compute a primary system solution to ensure a compatible V,gamma,range at EI
 	DTM5();
@@ -382,7 +638,7 @@ void DMP::DTM7()
 	DTT13();
 }
 
-void DMP::DTM8()
+void DTM::DTM8()
 {
 	ITIGG = 0;
 	NCNT3 = 0;
@@ -405,7 +661,7 @@ void DMP::DTM8()
 	}
 }
 
-void DMP::DTM9()
+void DTM::DTM9()
 {
 	NCNT = 0;
 	ITFF = 2;
@@ -432,7 +688,7 @@ void DMP::DTM9()
 	}
 }
 
-void DMP::DTM14()
+void DTM::DTM14()
 {
 	IFFPTM = false;
 	NCNT = 0;
@@ -482,31 +738,31 @@ double SIGN(double a, double b)
 	return a;
 }
 
-void DMP::DTT3()
+void DTM::DTT3()
 {
 	double TBURNP;
 
 	//Compute the primary system burn time to achieve DV
 	TBURNP = opt.WT / WDPR * (1.0 - exp(-DVIMP * WDPR / FPR));
 	//Estimate THETEI for a finite burn
-	THETEI = THETEI + (TBURNP / 2.0*THETD);
+	THETEI = THETEI + (TBURNP / 2.0 * THETD);
 	//Estimate TIG for a finite burn
 	opt.TIG = opt.TIG - TBURNP / 2.0;
 }
 
-void DMP::DTT4()
+void DTM::DTT4()
 {
 	VECTOR3 ULS;
 	double TBURN, THHAFB, LAMDAI, ULSUY, ULSUX;
 
 	//Compute downrange vector at TIG plus the time of one half the burn arc
 	TBURN = opt.WT / WDPR * (1.0 - exp(-DVOBPR * WDPR / (FPR)));
-	THHAFB = TBURN / 2.0*THETD;
+	THHAFB = TBURN / 2.0 * THETD;
 	UXDTM = UXDTM * cos(THHAFB) + UXDTM * sin(THHAFB);
 	//Compute landing site longitude at time of closest approach
-	LAMDAI = opt.TLONG + OrbMech::w_Earth*TC + ERAI;
+	LAMDAI = opt.TLONG + OrbMech::w_Earth * TC + ERAI;
 	//Compute landing site unit vector at time of closest approach
-	ULS = _V(cos(TLATC)*cos(LAMDAI), cos(TLATC)*sin(LAMDAI), sin(TLATC));
+	ULS = _V(cos(TLATC) * cos(LAMDAI), cos(TLATC) * sin(LAMDAI), sin(TLATC));
 	//Compute burn direction parameter
 	ULSUY = dotp(ULS, UYDTM);
 	ULSUX = dotp(ULS, UXDTM);
@@ -523,7 +779,7 @@ void DMP::DTT4()
 	}
 }
 
-void DMP::DTT5()
+void DTM::DTT5()
 {
 	if (ITIGG > 0)
 	{
@@ -556,13 +812,13 @@ void DMP::DTT5()
 		TIG1 = opt.TIG;
 		DY1 = DY2;
 		opt.TIG = opt.TIG - DTIG;
-		THETEI = THETEI + DTIG*THETD;
+		THETEI = THETEI + DTIG * THETD;
 	}
 	ITIGG++;
 	opt.ITIGFR = 2;
 }
 
-void DMP::DTT1()
+void DTM::DTT1()
 {
 	IAME = 0;
 	IBTR = true;
@@ -574,7 +830,10 @@ void DMP::DTT1()
 	IMSG = 0;
 	NCNT1 = 0;
 	IPRNG = true;
+	ITFF = 1;
 	SBD = 0.0;
+	MITER = 0;
+	KFLAG = 0;
 	KDSTER = false;
 	CA[0] = opt.C1IP;
 	CA[1] = opt.C2IP;
@@ -601,9 +860,10 @@ void DMP::DTT1()
 	double F, WD;
 	int KOMS, KRCS;
 
-	for (int ICOUNT = 0;ICOUNT < 2;ICOUNT++)
+	for (int ICOUNT = 0; ICOUNT < 2; ICOUNT++)
 	{
 		//Initialize thrust mode and thruster configuration
+		int KDTHR;
 		if (ICOUNT == 1)
 		{
 			KDTHR = opt.INGBU;
@@ -614,11 +874,11 @@ void DMP::DTT1()
 		}
 		KOMS = 0;
 		KRCS = 0;
-		if (KDTHR == 16 || KDTHR == 17)
+		if (KDTHR == FDODefs::THRUSTERS::OBP)
 		{
 			KOMS = 2;
 		}
-		else if (KDTHR == 14 || KDTHR == 15)
+		else if (KDTHR == FDODefs::THRUSTERS::OL || KDTHR == FDODefs::THRUSTERS::OR)
 		{
 			KOMS = 1;
 		}
@@ -646,7 +906,7 @@ void DMP::DTT1()
 	DVOBPR = -FPR / WDPR * log((opt.WT - opt.WCGOMS) / opt.WT);
 	DVOBBU = -FBU / WDBU * log((opt.WT - opt.WCGOMS) / opt.WT);
 	//Compute orbit rate and closing rate between vehicle and landing site
-	THETD = pow(2.0*XMU / length(opt.XYZI) - pow(length(opt.XYZID), 2), 1.5) / XMU;
+	THETD = pow(2.0 * XMU / length(opt.XYZI) - pow(length(opt.XYZID), 2), 1.5) / XMU;
 	UYDTM = unit(crossp(opt.XYZID, opt.XYZI));
 	THETDR = THETD + EARTHR * UYDTM.z;
 	//Compute initial value of THEPEI for minimum DV computation
@@ -659,7 +919,7 @@ void DMP::DTT1()
 	if (CA[1] == 0.0)
 	{
 		IC2FLG = true;
-		UpdateC1C2(25601.0*0.3048, CA[0], CA[1]);
+		UpdateC1C2(25601.0 * 0.3048, CA[0], CA[1]);
 		//Also set as input
 		opt.C1IP = CA[0];
 		opt.C2IP = CA[1];
@@ -671,20 +931,20 @@ void DMP::DTT1()
 	//Check if input range is zero
 	if (opt.RNGIP == 0.0)
 	{
-		FVE(25601.0*0.3048, THELSD, GAMETG);
+		FVE(25601.0 * 0.3048, THELSD, GAMETG);
 		opt.RNGIP = THELSD * RCHMAG;
 	}
 
 	//TBD: Dump all variables in COM and ICOM
 }
 
-void DMP::GEOD(double GHD, double GPHID, double &GR, double &GPHIC)
+void DTM::GEOD(double GHD, double GPHID, double& GR, double& GPHIC)
 {
 	GR = EQRAD + GHD;
 	GPHIC = GPHID;
 
 	/*double ESQ, SPHID, CPHID, T1, T2, T3, T4, T5;
-	
+
 	ESQ = 1.0 - POLRAD / EQRAD / EQRAD;
 	SPHID = sin(GPHID);
 	CPHID = cos(GPHID);
@@ -697,7 +957,7 @@ void DMP::GEOD(double GHD, double GPHID, double &GR, double &GPHIC)
 	GPHIC = GPHID - T5;*/
 }
 
-void DMP::DTT2()
+void DTM::DTT2()
 {
 	//Find a minimum THETEI for the input DV
 	GLPRP();
@@ -713,7 +973,7 @@ void DMP::DTT2()
 	}
 }
 
-void DMP::GLPRP()
+void DTM::GLPRP()
 {
 	if (JJ == 1)
 	{
@@ -781,7 +1041,7 @@ void DMP::GLPRP()
 	if (abs(TOMP) <= 0.0) return;
 
 	double XP;
-	XP = (AAA[0] * TAMP + XMP * TEMP + AAA[1] * TIMP) / (2.0*TOMP);
+	XP = (AAA[0] * TAMP + XMP * TEMP + AAA[1] * TIMP) / (2.0 * TOMP);
 	TEMP = abs(XP - AAA[8]);
 	AAA[8] = XP;
 
@@ -793,7 +1053,7 @@ void DMP::GLPRP()
 	JJ = 0;
 }
 
-void DMP::DTMER(DMPResults &res)
+void DTM::DTMER(DMPOutputTable& res)
 {
 	char Buffer[128];
 
@@ -824,9 +1084,15 @@ void DMP::DTMER(DMPResults &res)
 		res.ErrorMessage = "PEG: No convergence - max iterations exceed (Error)";
 		break;
 	}
+
+	// Write diagnostics
+	res.MDIAG = MITER + 1;
+	res.BDIAG = KFLAG + 1;
+	res.TDIAG = ITFF;
+	res.VDIAG = 1;
 }
 
-void DMP::DTT7()
+void DTM::DTT7()
 {
 	if (IFFPTM)
 	{
@@ -838,7 +1104,7 @@ void DMP::DTT7()
 	//EI
 	VECTOR3 URENK, UREIS;
 	double ESQ, DR, RENKM, VSING, RES, HEIS, RERNK, HEINK, DHEI, DT;
-	
+
 	ESQ = 1.0 - POLRAD * POLRAD / EQRAD / EQRAD;
 	XOFCN = 0;
 	bool stop = false;
@@ -865,7 +1131,7 @@ void DMP::DTT7()
 		RERNK = EQRAD;//TBD
 		HEINK = RENKM - RERNK;
 		DHEI = HEIS - HEINK;
-		if (abs(DHEI) < 2.0*0.3048 || XOFCN > 10)
+		if (abs(DHEI) < 2.0 * 0.3048 || XOFCN > 10)
 		{
 			stop = true;
 		}
@@ -879,7 +1145,7 @@ void DMP::DTT7()
 	};
 }
 
-void DMP::UPDTV(VECTOR3 RS, VECTOR3 VS, double TS, double TF, VECTOR3 &RF, VECTOR3 &VF)
+void DTM::UPDTV(VECTOR3 RS, VECTOR3 VS, double TS, double TF, VECTOR3& RF, VECTOR3& VF)
 {
 	OrbMech::SV sv0, sv1;
 
@@ -900,14 +1166,14 @@ void DMP::UPDTV(VECTOR3 RS, VECTOR3 VS, double TS, double TF, VECTOR3 &RF, VECTO
 	VF = sv1.V;
 }
 
-void DMP::DTT8()
+void DTM::DTT8()
 {
 	UZDTM = -unit(RAAA);
 	UYDTM = unit(crossp(VA, RAAA));
 	UXDTM = crossp(UYDTM, UZDTM);
 }
 
-void DMP::DTT10()
+void DTM::DTT10()
 {
 	//Compute a unit vector in the direction of EI
 	UEI = -UZDTM * cos(THETEI) + UXDTM * sin(THETEI);
@@ -924,15 +1190,14 @@ void DMP::DTT10()
 	}
 }
 
-double DMP::HLIP(VECTOR3 U)
+double DTM::HLIP(VECTOR3 U)
 {
 	return EQRAD; //TBD
 }
 
-void DMP::DTT11()
+void DTM::DTT11()
 {
 	VECTOR3 UIN, VGOIMP, VTGIMP;
-	int KFLAG;
 
 	//Define plane of conic transfer
 	UIN = unit(crossp(RAAA, VA));
@@ -958,9 +1223,9 @@ void DMP::DTT11()
 	RBODEI = dotp(RAAA, RTA);
 	RBOM = length(RAAA);
 	REIM = length(RTA);
-	THEBO = acos(RBODEI / (RBOM*REIM));
+	THEBO = acos(RBODEI / (RBOM * REIM));
 
-	DWPR = opt.WT*(1.0 - exp((-DVIMP * WDPR) / FPR));
+	DWPR = opt.WT * (1.0 - exp((-DVIMP * WDPR) / FPR));
 
 	if (opt.IPOUT == 2)
 	{
@@ -986,14 +1251,14 @@ double DMP_QM(double W, double WW)
 		LEVEL = LEVEL + 2;
 		BN = BN + LEVEL;
 		BD = BD + 4 * LEVEL;
-		X = (double)BD / ((double)(BD) - WW*X*(double)BN);
-		V = (X - 1.0)*V;
+		X = (double)BD / ((double)(BD)-WW * X * (double)BN);
+		V = (X - 1.0) * V;
 		F = FOLD + V;
 	} while (F != FOLD);
-	return W + (1.0 - WW)*(5.0 - F * WW) / 15.0;
+	return W + (1.0 - WW) * (5.0 - F * WW) / 15.0;
 }
 
-void DMP::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, double &DELTAT, int &KFLAG, VECTOR3 &V0, VECTOR3 &V1)
+void DTM::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, double& DELTAT, int& KFLAG, VECTOR3& V0, VECTOR3& V1)
 {
 	VECTOR3 R0UNIT, R1UNIT, VTEMP;
 	double R0MAG, R1MAG, CTHETA, STHETA, SX, XLAMBDA, RCIRCL, VCIRCL, CK, RX, AX, BX, CX, DX;
@@ -1020,7 +1285,7 @@ void DMP::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, do
 	{
 		XLAMBDA = -1.0;
 	}
-	XLAMBDA = XLAMBDA *sqrt(1.0 - CX / SX);
+	XLAMBDA = XLAMBDA * sqrt(1.0 - CX / SX);
 	RCIRCL = SX / 2.0;
 	VCIRCL = sqrt(XMU / RCIRCL);
 	CK = STHETA / (1.0 - CTHETA);
@@ -1028,9 +1293,9 @@ void DMP::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, do
 
 	//Set coefficients for quadratic equation solution
 	AX = (RX - CTHETA) - C2 * STHETA;
-	BX = -(C1 / VCIRCL)*STHETA;
+	BX = -(C1 / VCIRCL) * STHETA;
 	CX = -RCIRCL / R1MAG * (1.0 - CTHETA);
-	DX = BX * BX - 4.0*AX*CX;
+	DX = BX * BX - 4.0 * AX * CX;
 	if (DX < 0.0)
 	{
 		KFLAG = 1;
@@ -1041,17 +1306,17 @@ void DMP::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, do
 	double VH0TIL, VR0TIL, VH1TIL, VR1TIL, UX, WX, WW, QM;
 
 	//Solve for initial and final velocity vectors
-	VH1TIL = -2.0*CX / (BX + sqrt(DX));
+	VH1TIL = -2.0 * CX / (BX + sqrt(DX));
 	VH0TIL = RX * VH1TIL;
 	VR1TIL = C1 / VCIRCL + C2 * VH1TIL;
-	VR0TIL = VR1TIL * CTHETA - (VH1TIL - (RCIRCL / R1MAG) / VH1TIL)*STHETA;
+	VR0TIL = VR1TIL * CTHETA - (VH1TIL - (RCIRCL / R1MAG) / VH1TIL) * STHETA;
 	VTEMP = crossp(XNUNIT, R0UNIT);
-	V0 = (R0UNIT*VR0TIL + VTEMP * VH0TIL)*VCIRCL;
+	V0 = (R0UNIT * VR0TIL + VTEMP * VH0TIL) * VCIRCL;
 	VTEMP = crossp(XNUNIT, R1UNIT);
-	V1 = (R1UNIT*VR1TIL + VTEMP * VH1TIL)*VCIRCL;
+	V1 = (R1UNIT * VR1TIL + VTEMP * VH1TIL) * VCIRCL;
 
 	//Transfer time
-	UX = CK * (1.0 - (R0MAG / SX))*VH0TIL - VR0TIL;
+	UX = CK * (1.0 - (R0MAG / SX)) * VH0TIL - VR0TIL;
 	if (UX <= -1.0)
 	{
 		KFLAG = 2;
@@ -1060,12 +1325,12 @@ void DMP::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, do
 	}
 
 	//Compute intermediate variables for transfer time computation
-	DX = sqrt(1.0 - XLAMBDA * XLAMBDA*(1.0 - UX * UX)) - XLAMBDA * UX;
+	DX = sqrt(1.0 - XLAMBDA * XLAMBDA * (1.0 - UX * UX)) - XLAMBDA * UX;
 	WX = sqrt((1.0 + XLAMBDA + UX * DX) / 2.0);
 	WW = (WX - 1.0) / (WX + 1.0);
 
 	QM = DMP_QM(WX, WW);
-	DELTAT = (RCIRCL / VCIRCL)*(4.0*DX*XLAMBDA + pow(DX / WX, 3)*QM);
+	DELTAT = (RCIRCL / VCIRCL) * (4.0 * DX * XLAMBDA + pow(DX / WX, 3) * QM);
 
 	//Test
 	//VECTOR3 R1test, V1test;
@@ -1073,18 +1338,16 @@ void DMP::LTVCN(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, do
 	//double teest = 1.0;
 }
 
-void DMP::DTT12()
+void DTM::DTT12()
 {
-	PEG4 peg4;
-
-	VECTOR3 REI, VEI, VMISS;
-	double WD, VEX, DW, MBO;
+	VECTOR3 VMISS;
+	double WD, VEX, DW, MBO, K_LAMDXZ;
 
 	if (opt.IPOUT == 2)
 	{
 		sprintf_s(DebugBuffer, "PEG Inputs: RTIG %lf %lf %lf VTIG %lf %lf %lf WT %lf", RAAA.x, RAAA.y, RAAA.z, VA.x, VA.y, VA.z, opt.WT);
 		oapiWriteLog(DebugBuffer);
-		sprintf_s(DebugBuffer, "PEG Inputs: C1 %lf C2 %lf THETAT %lf TIG %lf POLE %lf %lf %lf WCG %lf", CA[0], CA[1], THETEI*DEG, opt.TIG, POLE.x, POLE.y, POLE.z, opt.WCGOMS * SBD);
+		sprintf_s(DebugBuffer, "PEG Inputs: C1 %lf C2 %lf THETAT %lf TIG %lf POLE %lf %lf %lf WCG %lf", CA[0], CA[1], THETEI * DEG, opt.TIG, POLE.x, POLE.y, POLE.z, opt.WCGOMS * SBD);
 		oapiWriteLog(DebugBuffer);
 	}
 
@@ -1101,20 +1364,32 @@ void DMP::DTT12()
 
 	VEX = FT / WD;
 
-	if (peg4.OMSBurnPrediction(RAAA, VA, opt.TIG, _V(opt.WCGOMS * SBD, 0, 0), CA[0], CA[1], EIALT, THETEI, FT, VEX, opt.WT, false))
+	KFLAG = 0;
+
+	if (opt.KDGUID == FDODefs::GUID::PEG4D)
 	{
-		//No PEG 4 solution
-		//KFLAG = 4;
+		K_LAMDXZ = XLD;
+	}
+	else
+	{
+		K_LAMDXZ = 0.0;
+	}
+
+	PEG4D peg4(K_LAMDXZ, SMISSI);
+	if (peg4.OMSBurnPrediction(RAAA, VA, opt.TIG, CA[0], CA[1], EIALT, THETEI, opt.WCGOMS * SBD, FT, VEX, opt.WT))
+	{
+		// No PEG 4 solution
+		KFLAG = 4;
 		IMSG = 9;
 		return;
 	}
-	peg4.GetOutputD(RDA, VDA, VG, TGO, MBO, DTCOST, REI, VEI, FWYAW, VMISS);
+	peg4.GetOutput(RDA, VDA, VG, TGO, MBO, DTCOST, RTA, VTAA, FWYAW, VMISS);
 
 	VGMAG = length(VG);
 
 	if (VGMAG <= 0)
 	{
-		//KFLAG = 3;
+		KFLAG = 3;
 		IMSG = 8;
 		return;
 	}
@@ -1174,7 +1449,7 @@ void DMP::DTT12()
 	{
 		sprintf_s(DebugBuffer, "PEG Outputs: TBO %lf RBO %lf %lf %lf VBO %lf %lf %lf", TP, RDA.x, RDA.y, RDA.z, VDA.x, VDA.y, VDA.z);
 		oapiWriteLog(DebugBuffer);
-		sprintf_s(DebugBuffer, "PEG Outputs: TEI %lf REI %lf %lf %lf VEI %lf %lf %lf", TT, REI.x, REI.y, REI.z, VEI.x, VEI.y, VEI.z);
+		sprintf_s(DebugBuffer, "PEG Outputs: TEI %lf REI %lf %lf %lf VEI %lf %lf %lf", TT, RTA.x, RTA.y, RTA.z, VTAA.x, VTAA.y, VTAA.z);
 		oapiWriteLog(DebugBuffer);
 		sprintf_s(DebugBuffer, "PEG Outputs: WCG %lf VGO %lf %lf %lf TGO %lf FWYAW %lf DTCOST %lf", DW, VG.x, VG.y, VG.z, TGO, FWYAW, DTCOST); //DTAVG?
 		oapiWriteLog(DebugBuffer);
@@ -1194,424 +1469,7 @@ void DMP::DTT12()
 	}
 }
 
-/*void DMP::PGSUP()
-{
-	VECTOR3 VS;
-	double TGOP, DVTEMP, DTHETA;
-	int NMAX;
-	bool IPS;
-
-	VS = _V(0, 0, 0);
-	KFLAG = 0;
-
-	if (KINIT)
-	{
-		VGOP = VG;
-		VSP = VS;
-		TGOP = TGO;
-		KCUTOF = false;
-		XMASSE = opt.WT;// / WTMASS;
-		XMBO = XMASSE - abs(WCG);// / WTMASS;
-		IPS = false;
-		KFUELD = WCG >= 0.0 ? 1.0 : -1.0;
-		if (WCG == 0.0)
-		{
-			KFUELD = true;
-		}
-		NMAX = NMAX1;
-		TRCSOF = opt.TIG + TBRCS;
-
-		if (KDTHR == 1 || KDTHR == 11)
-		{
-			FT = opt.FRCS;
-			XMDOT = opt.XMDRCS;
-		}
-		else if (KDTHR == 14 || KDTHR == 15)
-		{
-			FT = opt.FOMS;
-			XMDOT = opt.XMDOMS;
-			NOMS = 1;
-		}
-		else
-		{
-			FT = opt.FOMS;
-			XMDOT = opt.XMDOMS;
-			NOMS = 2;
-		}
-
-		VEXX = FT / XMDOT;
-		VEXS = VEXX;
-		FTS = FT;
-		CLMDXZ = XLD;
-		if (KDSTER)
-		{
-			CLMDXZ = 0.0;
-		}
-	}
-	else
-	{
-		NMAX = NMAX2;
-	}
-	if (KITER)
-	{
-		TTT = opt.TIG;
-	}
-	if (KCUTOF)
-	{
-		//Decrement TGO and VGO after guidance cutoff
-		TGO = TGO - TTT + TGOP;
-		VG = VG - DVSS;
-		VGOP = VG;
-		TGOP = TGO;
-		return; //Is this correct
-	}
-	if (opt.KDGUID == 1 && TRCSOF > opt.TIG && TRCSOF <= TTT && IPS == false)
-	{
-		//Set second phase thrust characteristics
-		VEXX = VEXS;
-		FT = FTS;
-		IPS = true;
-	}
-	//Compute guidance acceleration and mass characteristics
-	DVTEMP = -length(DVSS) / VEXX;
-	XMASSE = XMASSE * exp(DVTEMP);
-	ATR = FT / XMASSE;
-	NCYC = 0;
-
-	if (KINIT == false || opt.KDGUID == 7)
-	{
-		//PEG7, nothing
-	}
-	else
-	{
-		if (opt.KDGUID == 3)
-		{
-			//Nothing
-		}
-		else
-		{
-			NPHASE = 1;
-			if (TBRCS > 0)
-			{
-				if (KDTHR > 13 && KDTHR < 18)
-				{
-					//Add RCS to first phase thrust
-					NPHASE = 2;
-					FT = FT + opt.FRCS;
-					XMDOT = XMDOT + opt.XMDRCS;
-					VEXX = FT / XMDOT;
-					ATR = FT / XMASSE;
-				}
-				else
-				{
-					KFLAG = 5;
-					return;
-				}
-			}
-		}
-		H2M50(THETAT, DTHETA, RTA);
-		//RTMAG = length(RTA);
-	}
-DMP_PGSUP_3_4:
-	PGOP3();
-	VGOP = VG;
-	TGOP = TGO;
-	if (KFLAG == 0)
-	{
-		NCYC++;
-		//Has guidance converged?
-		if (KSTOP || NCYC >= NMAX || opt.KDGUID == 7)
-		{
-			if (KSTOP || opt.KDGUID == 7)
-			{
-				//Nothing
-			}
-			else
-			{
-				//No PEG 4 solution
-				KFLAG = 4;
-				IMSG = 9;
-			}
-			if (TGO > TGOMIN)
-			{
-				//Nothing
-			}
-			else
-			{
-				KCUTOF = true;
-			}
-		}
-		else
-		{
-			goto DMP_PGSUP_3_4;
-		}
-		//Compute previous guidance time
-		TGDP = TTT;
-	}
-}
-
-void DMP::H2M50(double THETA, double &DTHETA, VECTOR3 &RT)
-{
-	VECTOR3 DR, UDR, UR, URT, RERT;
-	double RTMAG;
-
-	if (KABORT == false && opt.KDGUID == 1)
-	{
-		VECTOR3 YD = crossp(VA, RAAA);
-		UYD = unit(YD);
-	}
-	DR = crossp(RAAA, UYD);
-	UDR = unit(DR);
-	UR = crossp(UYD, UDR);
-	DTHETA = THETA;
-
-	URT = UR * cos(DTHETA) + UDR * sin(DTHETA);
-	RERT = URT * EQRAD;
-
-	RTMAG = EQRAD + HTGT;
-
-	RT = URT * RTMAG;
-}
-
-void DMP::PGOP3()
-{
-	//Test for initial pass
-	if (KINIT)
-	{
-		//Do first pass PEG initialization
-		INI1();
-		if (KFLAG)
-		{
-			return;
-		}
-	}
-	else
-	{
-		//Update velocity to go
-		VG = VG - DVSS;
-		DVSS = _V(0, 0, 0);
-	}
-	VGMAG = length(VG);
-	if (VGMAG <= 0)
-	{
-		KFLAG = 3;
-		IMSG = 8;
-		return;
-	}
-
-	TAU = VEXX / ATR;
-	TGO = TAU * (1.0 - exp(-VGMAG / VEXX));
-	XLAM = VG / VGMAG;
-
-	if (opt.KDGUID != 7)
-	{
-		//Thrust integrals
-		TIJOL = TAU - VEXX * TGO / VGMAG;
-		TIS = VGMAG * (TGO - TIJOL);
-		QPRIME = VEXX * TGO*(0.5*TGO - TIJOL);
-		TLAM = TTT + TIJOL;
-		VECTOR3 VTEMP = crossp(XLAM, UYY);
-		XLDA = VTEMP * XLDXZ;
-		TP = TTT + TGO;
-	}
-	if (KDSTER)
-	{
-		TLAMC = TLAM;
-		XLAMC = XLAM;
-		XLAMDC = XLDA;
-		ATP = XLAMC + XLAMDC * (TTT - TLAMC);
-		ATP = unit(ATP);
-	}
-	if (opt.KDGUID != 7)
-	{
-		TPREV = TP;
-		PRDT6();
-		CORT7();
-		RDA = RP;
-	}
-}
-
-void DMP::INI1()
-{
-	if (opt.KDGUID == 3)
-	{
-		THETA_DOT = sqrt(XMU / pow(length(RAAA), 3));
-		XLDXZ = THETA_DOT * CLMDXZ;
-		KINIT = false;
-		TGO = 0.0;
-		VG = _V(0, 0, 0);
-		IYAW = false;
-		KSTOP = false;
-		RP = RAAA;
-		VP = VA;
-		TP = TTT;
-		CORT7();
-	}
-	else
-	{
-		XLDA = _V(0, 0, 0);
-		TLAM = 0.0;
-		KINIT = false;
-	}
-}
-
-void DMP::PRDT6()
-{
-	VECTOR3 RC1, VC1, RGRAV, VGRAV, DVSI;
-	double KJ2;
-
-	RGO = XLDA * QPRIME + XLAM * TIS;
-	RC1 = RAAA - RGO * 0.1 - VG * TGO / 30.0;
-	VC1 = VA + RGO * 1.2 / TGO - VG * 0.1;
-	DTAVG = TGO / NSEG;
-	if (DTAVG > DTMAXX)
-	{
-		DTAVG = DTMAXX;
-	}
-	else if (DTAVG < DTMINN)
-	{
-		DTAVG = DTMINN;
-	}
-	KJ2 = 0.0;
-	if (opt.INTEGF)
-	{
-		KJ2 = 1.0;
-	}
-	DVSI = _V(0, 0, 0);
-	RC2 = RC1;
-	VC2 = VC1;
-	SUPRG(DTAVG, DVSI, KJ2, RC2, TTT, TP, VC2);
-	VGRAV = VC2 - VC1;
-	RGRAV = RC2 - RC1 - VC1 * TGO;
-	RP = RAAA + VA * TGO + RGRAV + RGO;
-	VP = VA + VGRAV + VG;
-}
-
-void DMP::CORT7()
-{
-	VECTOR3 VTEMP, VMISS, VGIP;
-	double THETA, CK1, CK, RTMAG, VGOD;
-
-	//Velocity-to-be-gained subtask
-	VTEMP = crossp(VP, RP);
-	UYY = unit(VTEMP);
-	CK1 = dotp(RTA, UYY);
-	RTA = RTA - UYY * CK1;
-	RTMAG = length(RTA);
-	CK = (RTMAG - HELIP(RTA) + HTGT) / RTMAG;
-	RTA = RTA * CK;
-	//VTEMP = -UYY;
-	LTVCN2(CA[0], CA[1], RAAA, RTA, UYY, THETA, KFLAG, VDA);
-	if (KFLAG) return;
-	DTCOST = THETA / THETA_DOT;
-	RHOO = 1.0 / (1.0 + RHOI * TGO / DTCOST);
-	VMISS = VP - VDA;
-	VG = VG - VMISS * RHOO;
-
-	//Velocity-to-be-gain fuel depletion subtask
-	VGIP = VG - UYY * dotp(VG, UYY);
-	VG = VGIP;
-	if (KFUELD)
-	{
-		double VGOYS;
-
-		if (XMASSE > XMBO)
-		{
-			VGOD = VEXX * log(XMASSE / XMBO);
-		}
-		else
-		{
-			VGOD = 0.0;
-		}
-		VGOYS = VGOD * VGOD - dotp(VGIP, VGIP);
-		if (VGOYS < 0)
-		{
-			VGOYS = 0.0;
-		}
-		VG = VGIP - UYY*KFUELD * sqrt(VGOYS);
-	}
-
-	//Convergence check subtask
-	VGMAG = length(VG);
-	CK = length(VMISS);
-	CK1 = SMISS * VGMAG;
-	if (CK < CK1)
-	{
-		//Solution converged
-		KSTOP = true;
-		if (IYAW == false)
-		{
-			IYAW = true;
-			double TEMP = length(VGIP) / VGMAG;
-			FWYAW = acos(TEMP);
-		}
-	}
-	else
-	{
-		KSTOP = false;
-	}
-}
-
-double DMP::HELIP(VECTOR3 R)
-{
-	return length(R);
-}
-
-void DMP::SUPRG(double DT, VECTOR3 DVS, double J2FLAG, VECTOR3 &RF, double TF, double TI, VECTOR3 &VF)
-{
-	VECTOR3 GPREV, GFINAL;
-	double DTSTEP;
-	int NSTEPS, I;
-
-	NSTEPS = (int)(abs(TF - TI) / DT) + 1;
-	DTSTEP = (TF - TI) / NSTEPS;
-	GPREV = GRAVJ(RF, J2FLAG);
-
-	I = 1;
-	while (I <= NSTEPS)
-	{
-		RF = RF + (VF + GPREV * DTSTEP*0.5)*DTSTEP;
-		GFINAL = GRAVJ(RF, J2FLAG);
-		
-		VF = VF + (GPREV + GFINAL)*DTSTEP*0.5 + DVS;
-		RF = RF + (GFINAL - GPREV) / 6.0*DTSTEP*DTSTEP + DVS * DTSTEP*0.5;
-		GPREV = GFINAL;
-		I++;
-	}
-}
-
-void DMP::LTVCN2(double C1, double C2, VECTOR3 R0, VECTOR3 R1, VECTOR3 XNUNIT, double &THETA, int &KFLAG, VECTOR3 &V0)
-{
-	double R0MAG, R1MAG, AX, BX, CX, DX, K, Z, W, VH1, VR1;
-
-	//Set constants for normalizing, determine the transfer plane and transfer angle
-	R0MAG = length(R0);
-	R1MAG = length(R1);
-	K = (R1MAG - R0MAG) / R0MAG;
-	Z = R0MAG * R1MAG - dotp(R0, R1);
-	W = dotp(crossp(R1, R0), XNUNIT) / Z;
-	THETA = PI + atan2(-2.0*W, 1.0 - W * W);
-
-	//Set coefficients for quadratic equation solution
-	AX = K * (1.0 + W * W) + 2.0*(1.0 - C2 * W);
-	BX = C1 * W;
-	CX = 2.0*XMU / R1MAG;
-	DX = BX * BX + AX*CX;
-	if (DX < 0.0)
-	{
-		KFLAG = 1;
-		IMSG = 7;
-		return;
-	}
-
-	VH1 = CX / (sqrt(DX) - BX);
-	VR1 = C1 + C2*VH1;
-	V0 = R0 * (K*W*VH1 - VR1) + crossp(R0, XNUNIT)*(1.0 + K)*VH1 / R0MAG;
-	KFLAG = 0;
-}
-*/
-
-void DMP::DTT13()
+void DTM::DTT13()
 {
 	MATRIX3 TEMPMX, TEMP, TEF2MF;
 	VECTOR3 XNAVR, XNAVV, XYZEDN, TEMPVC;
@@ -1629,7 +1487,7 @@ void DMP::DTT13()
 	//Compute a z-axis rotation matrix through angle RAZ
 	TEMP = ROTMX(-opt.RAZ, 3);
 	//EF to runway
-	REC = mul(TEMP, TEMPMX); 
+	REC = mul(TEMP, TEMPMX);
 	//Compute Earth relative velocity from EI vector
 	XYZEDN = VREL(XNAVR, XNAVV);
 	//Compute transformation matrix from Earth fixed to mean 50
@@ -1654,24 +1512,24 @@ void DMP::DTT13()
 	}
 	if (opt.IPOUT == 2)
 	{
-		sprintf_s(DebugBuffer, "DTT13: TRANG %lf THETLS %lf ERAEI %lf DELAZ %lf RCHMAG %lf", TRANG, THETLS*DEG, ERAEI, DELAZ, RCHMAG);
+		sprintf_s(DebugBuffer, "DTT13: TRANG %lf THETLS %lf ERAEI %lf DELAZ %lf RCHMAG %lf", TRANG, THETLS * DEG, ERAEI, DELAZ, RCHMAG);
 		oapiWriteLog(DebugBuffer);
 	}
 }
 
-VECTOR3 DMP::GD2EF(double GLAT, double GLON, double ALT)
+VECTOR3 DTM::GD2EF(double GLAT, double GLON, double ALT)
 {
 	double CLAT, SLAT, DUM, DUM1, REFEQT;
 
 	CLAT = cos(GLAT);
 	SLAT = sin(GLAT);
 	DUM = pow(1.0 - ELLIPT, 2);
-	DUM1 = EQRAD / sqrt(CLAT*CLAT + DUM * SLAT*SLAT);
-	REFEQT = (DUM1 + ALT)*CLAT;
-	return _V(REFEQT*cos(GLON), REFEQT*sin(GLON), (DUM*DUM1 + ALT)*SLAT);
+	DUM1 = EQRAD / sqrt(CLAT * CLAT + DUM * SLAT * SLAT);
+	REFEQT = (DUM1 + ALT) * CLAT;
+	return _V(REFEQT * cos(GLON), REFEQT * sin(GLON), (DUM * DUM1 + ALT) * SLAT);
 }
 
-MATRIX3 DMP::EF2TD(double GLAT, double XLON)
+MATRIX3 DTM::EF2TD(double GLAT, double XLON)
 {
 	MATRIX3 TM;
 	double CLON, SLON, CLAT, SLAT;
@@ -1693,7 +1551,7 @@ MATRIX3 DMP::EF2TD(double GLAT, double XLON)
 	return TM;
 }
 
-MATRIX3 DMP::ROTMX(double ANGLE, int IAXIS)
+MATRIX3 DTM::ROTMX(double ANGLE, int IAXIS)
 {
 	if (IAXIS == 1)
 	{
@@ -1709,7 +1567,7 @@ MATRIX3 DMP::ROTMX(double ANGLE, int IAXIS)
 	}
 }
 
-VECTOR3 DMP::VREL(VECTOR3 R, VECTOR3 V)
+VECTOR3 DTM::VREL(VECTOR3 R, VECTOR3 V)
 {
 	VECTOR3 VR;
 
@@ -1718,33 +1576,33 @@ VECTOR3 DMP::VREL(VECTOR3 R, VECTOR3 V)
 	return VR;
 }
 
-MATRIX3 DMP::EF2MF(double TIME)
+MATRIX3 DTM::EF2MF(double TIME)
 {
 	double XLAM = TIME * EARTHR + ERAI;
 	MATRIX3 X = _M(cos(XLAM), -sin(XLAM), 0.0, sin(XLAM), cos(XLAM), 0.0, 0.0, 0.0, 1.0);
 	return mul(OrbMech::tmat(TM502I), X);
 }
 
-void DMP::EF2GD(VECTOR3 R, double &GLAT, double &XLON, double &XALT)
+void DTM::EF2GD(VECTOR3 R, double& GLAT, double& XLON, double& XALT)
 {
 	double FLATCON, A_0, R_XY, r, SIN_P, COS_P, RAD_P, DEL, DEL_LAT, PHI;
 
 	FLATCON = 1.0 - pow(1.0 - ELLIPT, 2);
 	A_0 = 1.0 - FLATCON;
-	R_XY = R.x*R.x + R.y*R.y;
-	r = sqrt(R_XY + R.z*R.z);
+	R_XY = R.x * R.x + R.y * R.y;
+	r = sqrt(R_XY + R.z * R.z);
 	SIN_P = R.z / r;
 	COS_P = sqrt(R_XY) / r;
-	RAD_P = EQRAD / sqrt(1.0 + FLATCON * SIN_P*SIN_P / A_0);
-	DEL = FLATCON * SIN_P*COS_P / (1.0 - FLATCON * COS_P*COS_P);
+	RAD_P = EQRAD / sqrt(1.0 + FLATCON * SIN_P * SIN_P / A_0);
+	DEL = FLATCON * SIN_P * COS_P / (1.0 - FLATCON * COS_P * COS_P);
 	DEL_LAT = RAD_P * DEL / r;
 	PHI = atan2(SIN_P, COS_P);
 	GLAT = PHI + DEL_LAT;
 	XLON = atan2(R.y, R.x);
-	XALT = (r - RAD_P) / (1.0 - 0.5*DEL*DEL_LAT);
+	XALT = (r - RAD_P) / (1.0 - 0.5 * DEL * DEL_LAT);
 }
 
-void DMP::EGRT()
+void DTM::EGRT()
 {
 	VECTOR3 RC, XYZEA, RGEF, RG, HACEF, RCCEF, VNORM;
 	double XWP2, XNEP, RVEHMG, T3, T4, BARVEH, SINB, T5, T6, BARCC, T7, CTHVC, STHVC, CTVWP1, SBARCR, A2, DVEWP1, T8, BARWP1, A3, DARC, RNGWP1, RNGWP2;
@@ -1766,15 +1624,15 @@ void DMP::EGRT()
 	RCCEF = RLS + HACEF;
 	VNORM = crossp(XYZEA, RCCEF);
 	RVEHMG = length(XYZEA);
-	T3 = VNORM.z*RVEHMG;
-	T4 = VNORM.x*XYZEA.y - VNORM.y*XYZEA.x;
+	T3 = VNORM.z * RVEHMG;
+	T4 = VNORM.x * XYZEA.y - VNORM.y * XYZEA.x;
 	BARVEH = atan2(T3, T4);
 	RCHMAG = length(RCCEF);
 	SINB = RTURNN / RCHMAG;
 
 	//Find bear vehicle to the center of heading alignment circle
-	T5 = VNORM.z*RCHMAG;
-	T6 = RCCEF.y*VNORM.x - VNORM.y*RCCEF.x;
+	T5 = VNORM.z * RCHMAG;
+	T6 = RCCEF.y * VNORM.x - VNORM.y * RCCEF.x;
 	BARCC = atan2(T5, T6);
 	if (BARCC < 0)
 	{
@@ -1783,14 +1641,14 @@ void DMP::EGRT()
 
 	//Find cosine(THETA)
 	T7 = dotp(XYZEA, RCCEF);
-	CTHVC = T7 / (RVEHMG*RCHMAG);
+	CTHVC = T7 / (RVEHMG * RCHMAG);
 
 	//Find the distance from vehicle to way point 1
 	STHVC = sqrt(1.0 - CTHVC * CTHVC);
-	CTVWP1 = CTHVC + 0.5*CTHVC*SINB*SINB;
+	CTVWP1 = CTHVC + 0.5 * CTHVC * SINB * SINB;
 	SBARCR = SINB / STHVC;
-	A2 = acos(RLIMIT(CTVWP1*SBARCR, -1.0, 1.0));
-	DVEWP1 = acos(RLIMIT(CTVWP1, -1.0, 1.0))*RCHMAG;
+	A2 = acos(RLIMIT(CTVWP1 * SBARCR, -1.0, 1.0));
+	DVEWP1 = acos(RLIMIT(CTVWP1, -1.0, 1.0)) * RCHMAG;
 
 	//Find the distance from vehicle to normal entry point
 	T8 = asin(RLIMIT(SBARCR, -1.0, 1.0));
@@ -1825,7 +1683,7 @@ void DMP::EGRT()
 	}
 }
 
-void DMP::DTT14()
+void DTM::DTT14()
 {
 	if (IPRNG)
 	{
@@ -1833,8 +1691,6 @@ void DMP::DTT14()
 	}
 	else
 	{
-		double VEIM;
-
 		WBO = opt.WT - DWPR;
 		if (IFINAL)
 		{
@@ -1882,7 +1738,7 @@ void DMP::DTT14()
 	THELSD = ETGRNG / RCHMAG;
 }
 
-void DMP::UpdateC1C2(double VE, double &C1, double &C2)
+void DTM::UpdateC1C2(double VE, double& C1, double& C2)
 {
 	double VV1, VV2, VH1, VH2, DTAE, FPAE;
 
@@ -1900,11 +1756,11 @@ void DMP::UpdateC1C2(double VE, double &C1, double &C2)
 	VH2 = VE * cos(FPAE);
 
 	//Calculate C1 and C2
-	C1 = (VV2*VH1 - VV1 * VH2) / (VH1 - VH2);
+	C1 = (VV2 * VH1 - VV1 * VH2) / (VH1 - VH2);
 	C2 = (VV1 - C1) / VH1;
 }
 
-void DMP::FVE(double VE, double &DTAE, double &FPAE)
+void DTM::FVE(double VE, double& DTAE, double& FPAE)
 {
 	double RAN, X;
 	int i, j;
@@ -1925,10 +1781,10 @@ void DMP::FVE(double VE, double &DTAE, double &FPAE)
 		VE = FVECON_VEL[FVECON_LENGTH - 1];
 	}*/
 
-	for (j = 0;j < FVECON_LENGTH;j++)
+	for (j = 0; j < FVECON_LENGTH; j++)
 	{
 		X = 1.0;
-		for (i = 0;i < FVECON_LENGTH;i++)
+		for (i = 0; i < FVECON_LENGTH; i++)
 		{
 			if (i != j)
 			{
@@ -1941,7 +1797,7 @@ void DMP::FVE(double VE, double &DTAE, double &FPAE)
 	DTAE = RAN / RCHMAG;
 }
 
-void DMP::DTT15()
+void DTM::DTT15()
 {
 	if (IBTR == 1)
 	{
@@ -1953,7 +1809,7 @@ void DMP::DTT15()
 	}
 }
 
-void DMP::DTT16()
+void DTM::DTT16()
 {
 	if (IBTR == 1)
 	{
@@ -1965,7 +1821,7 @@ void DMP::DTT16()
 	}
 }
 
-void DMP::DTT17()
+void DTM::DTT17()
 {
 	//Save EI vector
 	TEIS = TT;
@@ -1977,7 +1833,7 @@ void DMP::DTT17()
 	NSYS = 2;
 }
 
-void DMP::DTT18()
+void DTM::DTT18()
 {
 	double DTIG;
 
@@ -1988,7 +1844,7 @@ void DMP::DTT18()
 	THETEI = THETEI - DTIG * THETD;
 }
 
-void DMP::DTT21()
+void DTM::DTT21()
 {
 	if (NCNT1 != 0)
 	{
@@ -2006,7 +1862,7 @@ void DMP::DTT21()
 	}
 }
 
-void DMP::DTT22()
+void DTM::DTT22()
 {
 	double VDR, VM, RM, GAMS;
 
@@ -2021,7 +1877,7 @@ void DMP::DTT22()
 	VHS = VM * cos(GAMS);
 }
 
-void DMP::DTT23()
+void DTM::DTT23()
 {
 	double VENKM, RENKM, VDR, GAMENK, VVENK, VHENK, VVCOR, GAMCOR;
 
@@ -2041,7 +1897,7 @@ void DMP::DTT23()
 	DC11 = VVCOR - VVENK;
 }
 
-/*void DMP::SUPRJ(VECTOR3 &RC2, VECTOR3 &VC2, double TGO)
+/*void DTM::SUPRJ(VECTOR3 &RC2, VECTOR3 &VC2, double TGO)
 {
 	VECTOR3 DVS, GPREV, GFINAL;
 	double TI, J2, DTSTEP, DTAVG;
@@ -2070,7 +1926,7 @@ void DMP::DTT23()
 	}
 }*/
 
-VECTOR3 DMP::GRAVJ(VECTOR3 RF, double J2)
+VECTOR3 DTM::GRAVJ(VECTOR3 RF, double J2)
 {
 	VECTOR3 UR, GRAV, GJ2;
 	double RFMAG, SLAT, CK, CK1;
@@ -2080,17 +1936,17 @@ VECTOR3 DMP::GRAVJ(VECTOR3 RF, double J2)
 	UR = unit(RF);
 	//Compute intermediate variables for J2 GRAV update
 	SLAT = dotp(POLE, UR);
-	CK = XJ2 * XMU*EQRAD*EQRAD / pow(RFMAG, 4);
-	CK1 = 0.5*(15.0*SLAT*SLAT - 3.0);
+	CK = XJ2 * XMU * EQRAD * EQRAD / pow(RFMAG, 4);
+	CK1 = 0.5 * (15.0 * SLAT * SLAT - 3.0);
 	//Compute spherical Earth gravity vector
 	GRAV = -UR * XMU / pow(RFMAG, 2);
 	//Compute gravity vector with J2 effects included
-	GJ2 = (UR*CK1 - POLE * SLAT*3.0)*CK;
+	GJ2 = (UR * CK1 - POLE * SLAT * 3.0) * CK;
 	GRAV = GRAV + GJ2 * J2;
 	return GRAV;
 }
 
-void DMP::DTT24()
+void DTM::DTT24()
 {
 	VECTOR3 UREI, H, UM, ULS, E, UR;
 	double REA, THETDT, T, LAMDAI, THETA, ES, DELTAT, TSLP, TSLPP, ESPAST, TDEN, TPAST;
@@ -2110,8 +1966,8 @@ void DMP::DTT24()
 	TC = TT + T;
 	//Predict landing site location at time of closest approach
 	LAMDAI = opt.TLONG + EARTHR * TC + ERAI;
-	ULS.x = cos(TLATC)*cos(LAMDAI);
-	ULS.y = cos(TLATC)*sin(LAMDAI);
+	ULS.x = cos(TLATC) * cos(LAMDAI);
+	ULS.y = cos(TLATC) * sin(LAMDAI);
 	ULS.z = sin(TLATC);
 	//Compute closest approach test criteria
 	THETA = THETDT * T;
@@ -2148,8 +2004,8 @@ void DMP::DTT24()
 		TC = TT + T;
 		//Predict landing site location at time of closest approach
 		LAMDAI = opt.TLONG + EARTHR * TC + ERAI;
-		ULS.x = cos(TLATC)*cos(LAMDAI);
-		ULS.y = cos(TLATC)*sin(LAMDAI);
+		ULS.x = cos(TLATC) * cos(LAMDAI);
+		ULS.y = cos(TLATC) * sin(LAMDAI);
 		ULS.z = sin(TLATC);
 		//Compute closest approach test criteria
 		THETA = THETDT * T;
@@ -2158,64 +2014,246 @@ void DMP::DTT24()
 		if (NCNT >= NCMAX) break;
 	}
 	//Compute crossrange and downrange
-	CRSRNG = asin(dotp(ULS, H))*RCHMAG / AMILE;
+	CRSRNG = asin(dotp(ULS, H)) * RCHMAG / AMILE;
 	UR = UREI * cos(THETA) + UM * sin(THETA);
-	DNRNG = acos(dotp(UR, UREI))*RCHMAG / AMILE;
+	DNRNG = acos(dotp(UR, UREI)) * RCHMAG / AMILE;
 	if (opt.IPOUT == 2)
 	{
-		sprintf_s(DebugBuffer, "DTT24: TC %lf THETLS %lf THETDT %lf DELTAT %lf DTCR0 %lf T %lf CRSRNG %lf", TC, THETLS*DEG, THETDT, DELTAT, DTCR0, T, CRSRNG);
+		sprintf_s(DebugBuffer, "DTT24: TC %lf THETLS %lf THETDT %lf DELTAT %lf DTCR0 %lf T %lf CRSRNG %lf", TC, THETLS * DEG, THETDT, DELTAT, DTCR0, T, CRSRNG);
 		oapiWriteLog(DebugBuffer);
 	}
 }
 
-void DMP::DTMOT(DMPResults &res)
+void DTM::DTMNEW(DMPOutputTable& res)
 {
-	//EI state vector
-	res.sv_EI.R = RTA;
-	res.sv_EI.V = VTAA;
-	res.sv_EI.GMT = TT;
-	res.sv_EI.mass = opt.WT;
-}
-
-void DMP::DTMPR(DMPResults &res)
-{
-	res.TIG = opt.TIG;
-	res.C1 = CA[0] / 0.3048;
-	res.C2 = CA[1];
-	res.THETEI = THETEI * DEG;
-	res.EIALT = EIALT / 1852.0;
-
-	res.DVPR = DVPR / 0.3048;
-
-	res.VEI = length(VTAA) / 0.3048;
-	res.cEI = GAMETG * DEG; //Correct one?
-	res.REI = ETGRNG / 1852.0;
-
-	char Left;
-
-	if (CRSRNG < 0)
-	{
-		Left = 'L';
-	}
-	else
-	{
-		Left = 'R';
-	}
+	// Variables that are available: NSYS
 
 	char Buffer[128];
 
-	sprintf(Buffer, "%c%.0lf", Left, abs(CRSRNG));
-	res.XR.assign(Buffer);
+	if (NSYS == 1)
+	{
+		// Store targeting data
+		res.transferData.sv_TIG.R = RAAA;
+		res.transferData.sv_TIG.V = VA;
+		res.transferData.sv_TIG.GMT = opt.TIG;
+		res.transferData.sv_TIG.mass = opt.WT;
+		res.transferData.guidanceFlag = opt.KDGUID;
+		res.transferData.thruster = opt.INGPR;
+		res.transferData.TV_ROLL = opt.DCT->TVROLL * RAD;
 
-	res.OOP = PSIPR*DEG;
-	res.TFF = TFFPR;
+		if (opt.KDGUID == FDODefs::GUID::PEG4D)
+		{
+			res.transferData.PEG4_C1 = CA[0];
+			res.transferData.PEG4_C2 = CA[1];
+			res.transferData.PEG4_HT = EIALT;
+			res.transferData.PEG4_THETAT = THETEI;
+			res.transferData.PEG4_PL = opt.WCGOMS * SBD;
+			res.transferData.PEG7_DV = _V(0, 0, 0);
+		}
+		else
+		{
+			res.transferData.PEG4_C1 = 0.0;
+			res.transferData.PEG4_C2 = 0.0;
+			res.transferData.PEG4_HT = 0.0;
+			res.transferData.PEG4_THETAT = 0.0;
+			res.transferData.PEG4_PL = 0.0;
+			res.transferData.PEG7_DV = VGO;
+		}
 
-	double r_apo, r_peri;
-	OrbMech::periapo(RTA, VTAA, XMU, r_apo, r_peri);
-	res.HP = (r_peri - OrbMech::EARTH_RADIUS_EQUATOR) / 1852.0;
+		// Store general parameters
+		res.GMTV = opt.TIMEC;
+		res.METV = opt.TIMEC - sesconst.GMTLO;
 
-	res.VGO = VGO / 0.3048;
-	res.DW = DWPR / OrbMech::LBM2KG;
+		if (opt.ITIGFR == 0)
+		{
+			res.TGMD = "FIXED";
+		}
+		else
+		{
+			res.TGMD = "FREE";
+		}
 
-	res.WCG = opt.WCGOMS*SBD / OrbMech::LBM2KG;
+		if (opt.IFUEL == 1)
+		{
+			res.PROPUSAGE = "WASTE";
+		}
+		else
+		{
+			res.PROPUSAGE = "IPLANE";
+		}
+
+		if (opt.KDGUID == FDODefs::GUID::PEG4D)
+		{
+			res.GMODE = "PEG4";
+		}
+		else
+		{
+			res.GMODE = "PEG7";
+		}
+
+		res.ROLLTIG = opt.DCT->TVROLL;
+		res.PREBANK = opt.DCT->MM304_PHI;
+		res.PLSID = opt.DCT->PLSID;
+		res.RLSID = opt.DCT->RLSID;
+		res.WTIG = opt.WT / OrbMech::LBM2KG;
+		res.DVIMP = DVIMP / OrbMech::FPS2MPS;
+		res.HIG = (length(RAAA) - OrbMech::EARTH_RADIUS_EQUATOR) / OrbMech::NM2M;
+
+		OrbMech::OELEMENTS coe = OrbMech::coe_from_sv(RAAA, VA, OrbMech::mu_Earth);
+
+		res.TA = coe.TA * DEG;
+
+		FDODefs::GetMTTThrusterType(Buffer, opt.INGPR);
+		res.THRPR.assign(Buffer);
+
+		FDODefs::GetMTTThrusterType(Buffer, opt.INGBU);
+		res.THRBU.assign(Buffer);
+
+		if (opt.ITIGFR == 0)
+		{
+			res.MET_TIG_THRESH = 0.0;
+		}
+		else
+		{
+			res.MET_TIG_THRESH = opt.TTHRSH - sesconst.GMTLO;
+		}
+
+		// Primary only
+		res.GMT_TIG = opt.TIG;
+		res.MET_TIG = opt.TIG - sesconst.GMTLO;
+
+		// PEG 4
+		if (opt.KDGUID == FDODefs::GUID::PEG4D)
+		{
+			res.PEG4_C1 = CA[0] / 0.3048;
+			res.PEG4_C2 = CA[1];
+			res.PEG4_HT = EIALT / 1852.0;
+			res.PEG4_THETAT = THETEI * DEG;
+			res.PEG4_PL = opt.WCGOMS * SBD / OrbMech::LBM2KG;
+			res.PEG7_DV_LVLH = VGO / OrbMech::FPS2MPS;
+		}
+		else
+		{
+			res.PEG4_C1 = 0.0;
+			res.PEG4_C2 = 0.0;
+			res.PEG4_HT = 0.0;
+			res.PEG4_THETAT = 0.0;
+			res.PEG4_PL = 0.0;
+			res.PEG7_DV_LVLH = VGO / OrbMech::FPS2MPS;
+		}
+
+		// Primary solution
+		res.DVT_PR = DVPR / OrbMech::FPS2MPS;
+		res.WPBO = WBO / OrbMech::LBM2KG;
+		res.OFUP = DWPR / OrbMech::LBM2KG;
+		res.DTB_PR = TGO;
+		res.OOP_PR = PSIPR * DEG;
+		res.GMTEI_PR = TT;
+		res.METEI_PR = TT - sesconst.GMTLO;
+		res.VEI_PR_ETG = VEIM / 0.3048;
+		res.GEI_PR_ETG = GAMETG * DEG;
+		res.REI_PR_ETG = ETGRNG / OrbMech::NM2M;
+		res.VEI_PR_ACT = length(VTAA) / 0.3048;
+		res.GEI_PR_ACT = dotp(unit(RTA), unit(VTAA)) * DEG;
+		res.REI_PR_ACT = TRANG;
+		res.TFF_PR = TFFPR;
+
+		if (CRSRNG < 0)
+		{
+			res.XR_PR_DIR = 'L';
+		}
+		else
+		{
+			res.XR_PR_DIR = 'R';
+		}
+		res.XR_PR = abs(CRSRNG);
+
+		double r_apo, r_peri;
+		OrbMech::periapo(RTA, VTAA, XMU, r_apo, r_peri);
+		res.HP_PR = (r_peri - OrbMech::EARTH_RADIUS_EQUATOR) / 1852.0;
+
+		// Predict MM303 and MM304 state vectors
+		VECTOR3 R_MM303, V_MM303, R_MM304, V_MM304;
+
+		res.GMT_MM303 = TP + opt.DCT->MM303_DT;
+		UPDTV(RDA, VDA, TP, res.GMT_MM303, R_MM303, V_MM303);
+
+		res.GMT_MM304 = TT - opt.DCT->MM304_DT;
+		UPDTV(RTA, VTAA, TT, res.GMT_MM304, R_MM304, V_MM304);
+
+		// Attitudes
+		MATRIX3 M_B_TEG, M_B_M50;
+		VECTOR3 u_A;
+		double P, LY, RY;
+
+		// Burn attitude
+		OrbMech::ShuttleBodyBurnDirection(opt.INGPR, opt.CG, u_A, P, LY, RY);
+		M_B_TEG = OrbMech::tmat(OrbMech::BurnAttitude(RAAA, VA, opt.DCT->TVROLL * RAD, unit(VG), u_A));
+		M_B_M50 = mul(sesconst.M_TEG_TO_M50, M_B_TEG);
+		res.BurnAtt_I = OrbMech::MatrixToPYRAngles(OrbMech::tmat(M_B_M50)) * DEG;
+		res.BurnAtt_H = OrbMech::LVLHAttitude(RAAA, VA, M_B_TEG) * DEG;
+
+		// Inertial attitude at initiation of MM303 to achieve the correct LVLH attitude at initiation of MM304
+		M_B_TEG = OrbMech::MM304AttitudeMatrix(R_MM304, V_MM304, opt.DCT->MM303_ALPHA * RAD, opt.DCT->MM303_BETA * RAD, opt.DCT->MM303_PHI * RAD);
+		M_B_M50 = mul(sesconst.M_TEG_TO_M50, M_B_TEG);
+		res.MM303_Att_I = OrbMech::MatrixToPYRAngles(OrbMech::tmat(M_B_M50)) * DEG;
+		res.MM303_Att_H = OrbMech::LVLHAttitude(R_MM303, V_MM303, M_B_TEG) * DEG;
+
+		// Inertial attitude at initiation of MM304
+		M_B_TEG = OrbMech::MM304AttitudeMatrix(R_MM304, V_MM304, opt.DCT->MM304_ALPHA * RAD, opt.DCT->MM304_BETA * RAD, opt.DCT->MM304_PHI * RAD);
+		M_B_M50 = mul(sesconst.M_TEG_TO_M50, M_B_TEG);
+		res.MM304_Att_I = OrbMech::MatrixToPYRAngles(OrbMech::tmat(M_B_M50)) * DEG;
+		res.MM304_Att_H = OrbMech::LVLHAttitude(R_MM304, V_MM304, M_B_TEG) * DEG;
+
+		if (opt.INGPR == FDODefs::THRUSTERS::OBP || opt.INGPR == FDODefs::THRUSTERS::OL || opt.INGPR == FDODefs::THRUSTERS::OR)
+		{
+			res.TRIMS_LP = res.TRIMS_RP = P * DEG;
+			res.TRIMS_LY = LY * DEG;
+			res.TRIMS_RY = RY * DEG;
+		}
+		else
+		{
+			res.TRIMS_LP = res.TRIMS_RP = res.TRIMS_LY = res.TRIMS_RY = 0.0;
+		}
+		if (opt.DCT->TRIMS == 0)
+		{
+			res.TRIMS_SRC = "SYSP PAR";
+		}
+		else
+		{
+			res.TRIMS_SRC = "COMPUTED";
+		}
+	}
+	else
+	{
+		// Backup solution
+		res.DVT_BU = DVBU / OrbMech::FPS2MPS;
+		res.WBBO = WBO / OrbMech::LBM2KG;
+		res.OFUB = DWBU / OrbMech::LBM2KG;
+		res.DTB_BU = TGO;
+		res.OOP_BU = PSIBU * DEG;
+		res.GMTEI_BU = TT;
+		res.METEI_BU = TT - sesconst.GMTLO;
+		res.VEI_BU_ETG = VEIM / 0.3048;
+		res.GEI_BU_ETG = GAMETG * DEG;
+		res.REI_BU_ETG = ETGRNG / OrbMech::NM2M;
+		res.VEI_BU_ACT = length(VTAA) / 0.3048;
+		res.GEI_BU_ACT = dotp(unit(RTA), unit(VTAA)) * DEG;
+		res.REI_BU_ACT = TRANG;
+		res.TFF_BU = TFFBU;
+
+		if (CRSRNG < 0)
+		{
+			res.XR_BU_DIR = 'L';
+		}
+		else
+		{
+			res.XR_BU_DIR = 'R';
+		}
+		res.XR_BU = abs(CRSRNG);
+
+		double r_apo, r_peri;
+		OrbMech::periapo(RTA, VTAA, XMU, r_apo, r_peri);
+		res.HP_BU = (r_peri - OrbMech::EARTH_RADIUS_EQUATOR) / 1852.0;
+	}
 }

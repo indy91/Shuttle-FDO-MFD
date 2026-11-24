@@ -38,13 +38,6 @@ const double OMS_ISP0 = 316 * 9.80665;
 const double RCS_THRUST = 7740.0;
 const double RCS_ISP0 = OMS_ISP0;
 
-class FDODefs
-{
-public:
-	typedef enum { NOTHRU, PX4, PX3, PX2, MXL, YL, MYL, ZH, ZL, MZH, MZL, M1, M2, OL, OR, OBP } THRUSTERS;
-	typedef enum { NOGUID, M50, P7 } GUID;
-};
-
 struct MANTRANSDATA
 {
 	int MNVR;
@@ -75,8 +68,17 @@ struct MTTSLOTDATA
 
 struct DMTINPUT
 {
+	DMTINPUT();
+
 	SV sv_tig;
-	VECTOR3 DV_iner;
+	int GuidanceMode;	// 0 = M50 (TBD), 1 = PEG-7, 2 = Residuals (TBD), 3 = PEG-4A (TBD), 4 = PEG-4D, 5 = Body Fixed Inertial (TBD)
+	VECTOR3 DV_PEG7;	// DV for PEG-7 guidance (TBD: Current inertial!), m/s
+	// PEG-4
+	double C1;		// LTVC V-intercept, m/s
+	double C2;		// LGRVC slope, nd
+	double HT;		// Target height, meters
+	double THETA;	// Target theta, rad
+	double PRPLT;	// Burnoff propellant, kg
 	double TV_ROLL;
 	FDODefs::THRUSTERS thrusters;
 	std::string comment;
@@ -143,6 +145,7 @@ public:
 
 	void GetDMTThrusterType(char *buf, FDODefs::THRUSTERS type);
 	void GetDMTManeuverID(char *buf, const char *name);
+	void TransferDMPToDMT(int sol);
 
 	void SetLaunchDay();
 	void SetLaunchDay(int Y, int D);
@@ -152,8 +155,6 @@ public:
 
 	SV StateVectorCalc(VESSEL *v, double SVGMT = 0.0);
 	SV PoweredFlightProcessor(SV sv_tig, VECTOR3 DV_iner, double f_T, double v_ex, bool nonspherical);
-	//Calculates the OMS trim gimbal angles as a function of the Shuttle CG (in inches), either parellel or through the CG
-	void OMSTVC(VECTOR3 CG, bool parallel, double &P, double &LY, double &RY);
 
 	OMP::ManeuverConstraintsTable MCT;
 	OMP::MANEVALTABLE ManeuverEvaluationTable;
@@ -222,9 +223,9 @@ public:
 	int DOPS_Page, DOPS_MaxPage;
 
 	//Deorbit Maneuver Planning
-	DMPOptions DMPOpt;
-	DMPResults DMPRes;
-	std::string DMPLandingSite;
+	DMPInputs dmpInputs;
+	DMPDataTables dmpData;
+	bool dmpTransferFlag;	// True if successfully transfered to DMT
 
 	int ErrorCode; //0 = no error, 1 = launch day not initialized
 
@@ -234,7 +235,6 @@ protected:
 	void CalculateOMPPlan();
 	void GetThrusterData(FDODefs::THRUSTERS type, double &F, double &isp);
 	void ReadDOPSLandingSiteData(std::vector<LOPTSite> &sites, bool FirstThreeSites) const;
-	void ReadDMPLandingSiteData(std::vector<DMPSite> &sites) const;
 	void ReadStarCatalog(CelestialTargetFile& file) const;
 
 	VECTOR3 TEG2M50(VECTOR3 v_TEG);

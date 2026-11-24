@@ -21,6 +21,7 @@
 #pragma once
 
 #include "Orbitersdk.h"
+#include "fdoutils.h"
 
 namespace OrbMech
 {
@@ -230,6 +231,25 @@ namespace OrbMech
 	VECTOR3 r_from_latlong(double lat, double lng);
 	VECTOR3 r_from_latlong(double lat, double lng, double r);
 	MATRIX3 TEG_to_EF_Matrix(double w_E, double gmt);
+
+	// ATTITUDE CALCULATIONS
+	// Direction cosine matrix (body to inertial) given  angle-of-attack, sidelip and bank angle
+	MATRIX3 MM304AttitudeMatrix(VECTOR3 R, VECTOR3 V, double aoa, double beta, double bank);
+	// Rotation matrix from wind to body coordinate system using angle-of-attack and sideslip angles (wind -> body)
+	MATRIX3 WindToBodyMatrix(double aoa, double beta);
+	// Rotation matrix from wind to inertial coordinate system given position, velocity and bank angle
+	MATRIX3 WindToInertialMatrix(VECTOR3 R, VECTOR3 V, double bank);
+
+	// Attitude from inertial-to-body matrix
+	VECTOR3 MatrixToPYRAngles(const MATRIX3& M_XXX_BY);
+	// LVLH attitude
+	VECTOR3 LVLHAttitude(const VECTOR3& R, const VECTOR3& V, const MATRIX3& M_BY_I);
+	// Burn attitude as calculated by the Shuttle computer
+	MATRIX3 BurnAttitude(const VECTOR3& RORB, const VECTOR3& VORB, double TV_ROLL, const VECTOR3& VEC_M50, const VECTOR3& VEC_BOD);
+	// Calculates the OMS trim gimbal angles as a function of the Shuttle CG (in inches), either parellel or through the CG
+	void OMSTVC(VECTOR3 CG, bool parallel, double& P, double& LY, double& RY);
+	// Burn direction in body coordinates
+	void ShuttleBodyBurnDirection(FDODefs::THRUSTERS thrusters, VECTOR3 CG, VECTOR3& u_A, double& P, double& LY, double& RY);
 
 	//Math
 	double stumpS(double z);

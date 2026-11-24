@@ -13,9 +13,6 @@
     <ClCompile Include="OrbMech.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
-    <ClCompile Include="PEG4.cpp">
-      <Filter>Sources</Filter>
-    </ClCompile>
     <ClCompile Include="ShuttleFDOCore.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
@@ -43,6 +40,15 @@
     <ClCompile Include="brent\brent.cpp">
       <Filter>Sources</Filter>
     </ClCompile>
+    <ClCompile Include="PEG4A.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="PEG4D.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
+    <ClCompile Include="PEG7.cpp">
+      <Filter>Sources</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="DeorbitOpportunities.h">
@@ -61,9 +67,6 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="papi.h">
-      <Filter>Headers</Filter>
-    </ClInclude>
-    <ClInclude Include="PEG4.h">
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="ShuttleFDOoapiModule.h">
@@ -91,6 +94,18 @@
       <Filter>Headers</Filter>
     </ClInclude>
     <ClInclude Include="brent\brent.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PEG4A.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PEG4D.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="PEG7.h">
+      <Filter>Headers</Filter>
+    </ClInclude>
+    <ClInclude Include="fdoutils.h">
       <Filter>Headers</Filter>
     </ClInclude>
   </ItemGroup>

@@ -47,8 +47,8 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("LWP", OAPI_KEY_A, &ShuttleFDOMFD::menuSetLWPPage);
 	RegisterFunction("OMP", OAPI_KEY_O, &ShuttleFDOMFD::menuSetOMPMenuPage);
 	RegisterFunction("DOP", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDOPSPage);
-	RegisterFunction("DMP", OAPI_KEY_T, &ShuttleFDOMFD::menuSetDMPPage);
-	RegisterFunction("DIS", OAPI_KEY_E, &ShuttleFDOMFD::menuSetAttitudeAndPointingPage);
+	RegisterFunction("DMP", OAPI_KEY_T, &ShuttleFDOMFD::menuSetDMPMenuPage);
+	RegisterFunction("DIS", OAPI_KEY_E, &ShuttleFDOMFD::menuSetDisplaysPage);
 
 	RegisterFunction("", OAPI_KEY_M, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_D, &ShuttleFDOMFD::menuVoid);
@@ -169,8 +169,8 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 
-		{ "", 0, ' ' },
-		{ "", 0, ' ' },
+		{ "Calculate", 0, 'D' },
+		{ "Maneuver PAD", 0, 'T' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
@@ -187,7 +187,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
 
 	RegisterFunction("EXE", OAPI_KEY_D, &ShuttleFDOMFD::menuExecuteMTT);
-	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("PAD", OAPI_KEY_T, &ShuttleFDOMFD::menuSetDMTPage);
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
@@ -225,7 +225,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetOMPMenuPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDisplaysPage);
 
 
 	static const MFDBUTTONMENU mnu6[] =
@@ -368,14 +368,14 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	static const MFDBUTTONMENU mnu10[] =
 	{
 		{ "Fixed or free TIG", 0, 'F' },
-		{ "Input TIG or threshold", 0, 'T' },
-		{ "Propellant to be wasted", 0, 'A' },
-		{ "Primary thruster", 0, 'P' },
-		{ "Backup thruster", 0, 'B' },
-		{ "Landing site", 0, 'L' },
-
-		{ "To solution page", 0, 'C' },
+		{ "Input TIG", 0, 'T' },
+		{ "DCT column", 0, 'P' },
+		{ "Solution number", 0, 'B' },
+		{ "Propellant to be burned", 0, 'A' },
 		{ "", 0, ' ' },
+
+		{ "Calculate solution", 0, 'C' },
+		{ "Deorbit Summary", 0, 'C' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
@@ -386,17 +386,17 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 
 	RegisterFunction("ITI", OAPI_KEY_F, &ShuttleFDOMFD::menuDMPCycleTIGOption);
 	RegisterFunction("TIG", OAPI_KEY_S, &ShuttleFDOMFD::menuDMPInputTIG);
+	RegisterFunction("COL", OAPI_KEY_P, &ShuttleFDOMFD::menuDMPDCTColumn);
+	RegisterFunction("SOL", OAPI_KEY_T, &ShuttleFDOMFD::menuDMPSolutionNumber);
 	RegisterFunction("WAS", OAPI_KEY_A, &ShuttleFDOMFD::menuDMPInputPropellantWaste);
-	RegisterFunction("TPR", OAPI_KEY_P, &ShuttleFDOMFD::menuDMPCyclePrimaryThruster);
-	RegisterFunction("TBU", OAPI_KEY_T, &ShuttleFDOMFD::menuDMPCycleBackupThruster);
-	RegisterFunction("SIT", OAPI_KEY_L, &ShuttleFDOMFD::menuDMPLandingSite);
+	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
 
-	RegisterFunction("DTS", OAPI_KEY_C, &ShuttleFDOMFD::menuSetDMPSolutionPage);
-	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("CLC", OAPI_KEY_C, &ShuttleFDOMFD::menuCalcDMP);
+	RegisterFunction("SUM", OAPI_KEY_T, &ShuttleFDOMFD::menuSetDeorbitSummaryPage);
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetMainMenu);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPMenuPage);
 
 
 	static const MFDBUTTONMENU mnu11[] =
@@ -469,15 +469,15 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 
 	static const MFDBUTTONMENU mnu13[] =
 	{
-		{ "", 0, ' ' },
+		{ "Select solution", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 
-		{ "Calculate", 0, 'C' },
-		{ "", 0, ' ' },
+		{ "Transfer to DMT", 0, 'T' },
+		{ "Go to DMT", 0, 'F' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
@@ -486,19 +486,19 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 
 	RegisterPage(mnu13, sizeof(mnu13) / sizeof(MFDBUTTONMENU));
 
-	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("SOL", OAPI_KEY_F, &ShuttleFDOMFD::menuSelectDODSolution);
 	RegisterFunction("", OAPI_KEY_S, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_P, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
 
-	RegisterFunction("CLC", OAPI_KEY_C, &ShuttleFDOMFD::menuCalcDMP);
-	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("TRA", OAPI_KEY_T, &ShuttleFDOMFD::menuTransferDMPToDMT);
+	RegisterFunction("DMT", OAPI_KEY_F, &ShuttleFDOMFD::menuSetDMTPage);
+	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPMenuPage);
 
 
 	static const MFDBUTTONMENU mnu14[] =
@@ -506,7 +506,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 		{ "Constraints Page", 0, 'C' },
 		{ "Evaluation Page", 0, 'E' },
 		{ "Transfer Page", 0, 'M' },
-		{ "Detailed Maneuver Table" , 0, 'D' },
+		{ "" , 0, ' ' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 
@@ -523,7 +523,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("MCT", OAPI_KEY_C, &ShuttleFDOMFD::menuSetMCTPage);
 	RegisterFunction("MET", OAPI_KEY_E, &ShuttleFDOMFD::menuSetMETPage);
 	RegisterFunction("MTT", OAPI_KEY_M, &ShuttleFDOMFD::menuSetMTTPage);
-	RegisterFunction("DMT", OAPI_KEY_D, &ShuttleFDOMFD::menuSetDMTPage);
+	RegisterFunction("", OAPI_KEY_D, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
 
@@ -541,7 +541,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 		{ "Instrument Defintion", 0, 'E' },
 		{ "Ground Targets", 0, 'M' },
 		{ "Mount Matrix Table", 0, 'D' },
-		{ "", 0, ' ' },
+		{ "Detailed Maneuver Table", 0, 'L' },
 		{ "Checkout Monitor", 0, 'A' },
 
 		{ "", 0, ' ' },
@@ -558,7 +558,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("IDT", OAPI_KEY_E, &ShuttleFDOMFD::menuSetInstrumentDefinitionPage);
 	RegisterFunction("GT", OAPI_KEY_M, &ShuttleFDOMFD::menuSetGroundTargetPage);
 	RegisterFunction("MNT", OAPI_KEY_D, &ShuttleFDOMFD::menuSetMountMatrixTablePage);
-	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("DMT", OAPI_KEY_L, &ShuttleFDOMFD::menuSetDMTPage);
 	RegisterFunction("CO", OAPI_KEY_A, &ShuttleFDOMFD::menuSetCheckoutMonitorPage);
 
 	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
@@ -600,7 +600,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetAttitudeAndPointingPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDisplaysPage);
 
 
 	static const MFDBUTTONMENU mnu17[] =
@@ -634,7 +634,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetAttitudeAndPointingPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDisplaysPage);
 
 
 	static const MFDBUTTONMENU mnu18[] =
@@ -668,7 +668,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetAttitudeAndPointingPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDisplaysPage);
 
 
 	static const MFDBUTTONMENU mnu19[] =
@@ -702,7 +702,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetAttitudeAndPointingPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDisplaysPage);
 
 
 	static const MFDBUTTONMENU mnu20[] =
@@ -736,7 +736,177 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetAttitudeAndPointingPage);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDisplaysPage);
+
+
+	static const MFDBUTTONMENU mnu21[] =
+	{
+		{ "DMP Inputs", 0, 'D' },
+		{ "DCT Summary", 0, 'P' },
+		{ "Deorbit Constraints", 0, 'E' },
+		{ "Landing Site Table", 0, 'L' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+
+		{ "Deorbit Summary", 0, 'C' },
+		{ "Deorbit Digitals", 0, 'T' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "Back to menu", 0, 'B' },
+	};
+
+	RegisterPage(mnu21, sizeof(mnu21) / sizeof(MFDBUTTONMENU));
+
+	RegisterFunction("INP", OAPI_KEY_D, &ShuttleFDOMFD::menuSetDMPInputMenuPage);
+	RegisterFunction("DCS", OAPI_KEY_P, &ShuttleFDOMFD::menuSetDCTSummaryPage);
+	RegisterFunction("DCT", OAPI_KEY_E, &ShuttleFDOMFD::menuSetDCTPage);
+	RegisterFunction("LST", OAPI_KEY_L, &ShuttleFDOMFD::menuSetLandingSiteTablePage);
+	RegisterFunction("", OAPI_KEY_N, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
+
+	RegisterFunction("SUM", OAPI_KEY_C, &ShuttleFDOMFD::menuSetDeorbitSummaryPage);
+	RegisterFunction("DOD", OAPI_KEY_T, &ShuttleFDOMFD::menuSetDMPSolutionPage);
+	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetMainMenu);
+
+
+	static const MFDBUTTONMENU mnu22[] =
+	{
+		{ "Scroll up", 0, 'C' },
+		{ "Scroll down", 0, 'P' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "Back to menu", 0, 'B' },
+	};
+
+	RegisterPage(mnu22, sizeof(mnu22) / sizeof(MFDBUTTONMENU));
+
+	RegisterFunction("UP", OAPI_KEY_C, &ShuttleFDOMFD::menuScrollLSTUp);
+	RegisterFunction("DWN", OAPI_KEY_P, &ShuttleFDOMFD::menuScrollLSTDown);
+	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_D, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_N, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
+
+	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPMenuPage);
+
+
+	static const MFDBUTTONMENU mnu23[] =
+	{
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "Back to menu", 0, 'B' },
+	};
+
+	RegisterPage(mnu23, sizeof(mnu23) / sizeof(MFDBUTTONMENU));
+
+	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_P, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_D, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_N, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
+
+	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPMenuPage);
+
+
+	static const MFDBUTTONMENU mnu24[] =
+	{
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "Back to menu", 0, 'B' },
+	};
+
+	RegisterPage(mnu24, sizeof(mnu24) / sizeof(MFDBUTTONMENU));
+
+	RegisterFunction("INP", OAPI_KEY_C, &ShuttleFDOMFD::menuSetDCTInput);
+	RegisterFunction("", OAPI_KEY_P, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_D, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_N, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
+
+	RegisterFunction("COL", OAPI_KEY_C, &ShuttleFDOMFD::menuCycleDisplayedDCTColumn);
+	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPMenuPage);
+
+
+	static const MFDBUTTONMENU mnu25[] =
+	{
+		{ "Scroll up", 0, 'C' },
+		{ "Scroll down", 0, 'P' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+
+		{ "Deorbit Digitals", 0, 'C' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
+		{ "Back to menu", 0, 'B' },
+	};
+
+	RegisterPage(mnu25, sizeof(mnu25) / sizeof(MFDBUTTONMENU));
+
+	RegisterFunction("UP", OAPI_KEY_C, &ShuttleFDOMFD::menuScrollDeorbSummUp);
+	RegisterFunction("DWN", OAPI_KEY_P, &ShuttleFDOMFD::menuScrollDeorbSummDown);
+	RegisterFunction("", OAPI_KEY_L, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_D, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_N, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_A, &ShuttleFDOMFD::menuVoid);
+
+	RegisterFunction("DOD", OAPI_KEY_C, &ShuttleFDOMFD::menuSetDMPSolutionPage);
+	RegisterFunction("", OAPI_KEY_T, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_F, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_G, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetDMPMenuPage);
 }
 
 bool ShuttleFDOMFDButtons::SearchForKeysInOtherPages() const
