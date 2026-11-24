@@ -35,6 +35,8 @@
 #define FDOMFD_MCT_MAX_MANEUVERS 7
 // Maximum number of maneuvers shown on the Maneuver Evaluation Table display
 #define FDOMFD_MET_MAX_MANEUVERS 6
+// Maximum number of Landing Site Table sites per page
+#define FDOMFD_LST_MAX_SITES 25
 // Cyan
 #define COLOR_CYAN 0xffff00
 
@@ -64,6 +66,7 @@ ShuttleFDOMFD::ShuttleFDOMFD(DWORD w, DWORD h, VESSEL *v, UINT im)
 	font3 = oapiCreateFont(w / 36, false, "fixed", FONT_NORMAL);
 	font4 = oapiCreateFont(-(hh / 36), false, "fixed", FONT_NORMAL, 0);
 	pen1 = oapiCreatePen(1, 1, 0x00FFFFFF);
+	pen2 = oapiCreatePen(1, 1, COLOR_CYAN);
 
 	// Add MFD initialisation here
 	G = NULL;
@@ -75,6 +78,10 @@ ShuttleFDOMFD::ShuttleFDOMFD(DWORD w, DWORD h, VESSEL *v, UINT im)
 	MCTSelectedManeuver = 0;
 	MCTScroll = 0;
 	METScroll = 0;
+	LSTScroll = 0;
+	DeorbSummScroll = 0;
+	DisplayedDCTColumn = 1;
+	DisplayedDODSolution = 1;
 	x = 0;
 	dx = 0;
 	y = 0;
@@ -112,6 +119,7 @@ ShuttleFDOMFD::~ShuttleFDOMFD()
 	oapiReleaseFont(font3);
 	oapiReleaseFont(font4);
 	oapiReleasePen(pen1);
+	oapiReleasePen(pen2);
 
 	SaveState();
 }
@@ -1034,8 +1042,8 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	}
 	else if (screen == 10)
 	{
-		skp->Text(1 * W / 4, 2 * H / 36, "DEORBIT MANEUVER PLANNING", 25);
-		if (G->DMPOpt.ITIGFR == 1)
+		skp->Text(1 * W / 4, 2 * H / 36, "Deorbit Maneuver Planning", 25);
+		if (G->dmpInputs.ITIGFR == 1)
 		{
 			sprintf(Buffer, "TIG free");
 		}
@@ -1045,56 +1053,24 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 		}
 		skp->Text(1 * W / 8, 2 * H / 14, Buffer, strlen(Buffer));
 
-		if (G->DMPOpt.ITIGFR == 1)
+		if (G->dmpInputs.ITIGFR == 1)
 		{
-			DMTMET2String(Buffer, G->DMPOpt.TTHRSH);
+			DMTMET2String(Buffer, G->dmpInputs.TTHRSH);
 		}
 		else
 		{
-			DMTMET2String(Buffer, G->DMPOpt.TIG);
+			DMTMET2String(Buffer, G->dmpInputs.TIG);
 		}
 		skp->Text(1 * W / 8, 4 * H / 14, Buffer, strlen(Buffer));
 
-		if (G->DMPOpt.WCGOMS != 0.0)
-		{
-			sprintf(Buffer, "Propellant Wasting: %.0lf lbs", G->DMPOpt.WCGOMS / LBM2KG);
-		}
-		else
-		{
-			sprintf(Buffer, "In-Plane");
-		}
+		sprintf(Buffer, "%d", G->dmpInputs.COL);
 		skp->Text(1 * W / 8, 6 * H / 14, Buffer, strlen(Buffer));
 
-		if (G->DMPOpt.INGPR == 12)
-		{
-			sprintf(Buffer, "RCS");
-		}
-		else if (G->DMPOpt.INGPR == 14)
-		{
-			sprintf(Buffer, "1OMS");
-		}
-		else
-		{
-			sprintf(Buffer, "2OMS");
-		}
+		sprintf(Buffer, "%d", G->dmpInputs.SOL);
 		skp->Text(1 * W / 8, 8 * H / 14, Buffer, strlen(Buffer));
 
-		if (G->DMPOpt.INGBU == 12)
-		{
-			sprintf(Buffer, "RCS");
-		}
-		else if (G->DMPOpt.INGBU == 14)
-		{
-			sprintf(Buffer, "1OMS");
-		}
-		else
-		{
-			sprintf(Buffer, "2OMS");
-		}
+		sprintf(Buffer, "%.0lf lbs", G->dmpInputs.WCGOMS / LBM2KG);
 		skp->Text(1 * W / 8, 10 * H / 14, Buffer, strlen(Buffer));
-
-		sprintf(Buffer, "%s", G->DMPLandingSite.c_str());
-		skp->Text(1 * W / 8, 12 * H / 14, Buffer, strlen(Buffer));
 	}
 	else if (screen == 11)
 	{
@@ -1269,110 +1245,370 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	}
 	else if (screen == 13)
 	{
-		skp->SetTextAlign(oapi::Sketchpad::CENTER);
-		skp->Text(1 * W / 2, 2 * H / 36, "DEORBIT TARGETING SOLUTION", 26);
-		skp->SetTextAlign(oapi::Sketchpad::LEFT);
+		skp->SetFont(font3);
+		GetCharSize(skp, CW, CH);
 
-		skp->SetFont(font2);
+		skp->SetTextColor(GetDefaultColour(0));
+		Text2(skp, 1, 3, "SOLN");
+		skp->SetTextColor(COLOR_CYAN);
 
-		skp->Text(1 * W / 16, 7 * H / 32, "SITE", 4);
-		skp->Text(1 * W / 16, 8 * H / 32, "TIGMET", 6);
-		skp->Text(1 * W / 16, 9 * H / 32, "C1", 2);
-		skp->Text(1 * W / 16, 10 * H / 32, "C2", 2);
-		skp->Text(1 * W / 16, 11 * H / 32, "HT", 2);
-		skp->Text(1 * W / 16, 12 * H / 32, "THETAT", 6);
-		skp->Text(1 * W / 16, 13 * H / 32, "PL", 2);
+		Text2(skp, 27, 1, "DEORBIT DIGITALS");
 
-		skp->Text(10 * W / 16, 9 * H / 32, "DVX", 3);
-		skp->Text(10 * W / 16, 10 * H / 32, "DVY", 3);
-		skp->Text(10 * W / 16, 11 * H / 32, "DVZ", 3);
+		Text2(skp, 18, 3, "SEQ");
+		Text2(skp, 27, 4, "PLSID");
+		Text2(skp, 45, 4, "RLSID");
+		Text2(skp, 1, 5, "TGMD");
+		Text2(skp, 18, 5, "PROPUSAGE");
+		Text2(skp, 40, 5, "GMODE");
+		Text2(skp, 1, 6, "DCT COL");
+		Text2(skp, 1, 7, "THR-PRI");
+		Text2(skp, 15, 7, "B/U");
+		Text2(skp, 1, 8, "GMTIGR");
+		Text2(skp, 1, 9, "METIGR");
+		Text2(skp, 1, 10, "GMTIG");
+		Text2(skp, 1, 11, "METIG");
+		Text2(skp, 1, 12, "ROLLTIG");
+		Text2(skp, 1, 13, "TA RI");
+		Text2(skp, 14, 13, "RH");
+		Text2(skp, 1, 14, "IT PI");
+		Text2(skp, 14, 14, "PH");
+		Text2(skp, 1, 15, "GT YI");
+		Text2(skp, 14, 15, "YH");
+		Text2(skp, 1, 16, "HIG");
+		Text2(skp, 14, 16, "TA");
+		Text2(skp, 1, 17, "GMT 303");
+		Text2(skp, 1, 18, "3A RI");
+		Text2(skp, 14, 18, "RH");
+		Text2(skp, 1, 19, "0T PI");
+		Text2(skp, 14, 19, "PH");
+		Text2(skp, 1, 20, "3T YI");
+		Text2(skp, 14, 20, "YH");
+		Text2(skp, 1, 21, "GMT 304");
+		Text2(skp, 1, 22, "3A RI");
+		Text2(skp, 14, 22, "RH");
+		Text2(skp, 1, 23, "0T PI");
+		Text2(skp, 14, 23, "PH");
+		Text2(skp, 1, 24, "4T YI");
+		Text2(skp, 14, 24, "YH");
+		Text2(skp, 1, 25, "RLCMD");
+		Text2(skp, 1, 26, "WTIG");
+		Text2(skp, 14, 26, "OFI");
+		Text2(skp, 1, 27, "WPBO");
+		Text2(skp, 14, 27, "DVI");
+		Text2(skp, 1, 28, "WBBO");
+		Text2(skp, 14, 28, "OFUP");
+		Text2(skp, 1, 29, "DVIMP");
+		Text2(skp, 14, 29, "OFUB");
 
-		skp->Text(3 * W / 16, 7 * H / 32, G->DMPRes.Site.c_str(), G->DMPRes.Site.size());
+		Text2(skp, 43, 7, "TARGETS");
+		Text2(skp, 28, 8, "COMMON");
+		Text2(skp, 44, 8, "PEG 4");
+		Text2(skp, 59, 8, "PEG 7");
 
-		DMTMET2String(Buffer, G->DMPRes.TIG);
-		skp->Text(3 * W / 16, 8 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 25, 9, "G HRS");
+		Text2(skp, 25, 10, "M MIN");
+		Text2(skp, 25, 11, "T SEC");
+		Text2(skp, 25, 12, "M HRS");
+		Text2(skp, 25, 13, "E MIN");
+		Text2(skp, 25, 14, "T SEC");
 
-		sprintf_s(Buffer, "%.0f", G->DMPRes.C1);
-		skp->Text(3 * W / 16, 9 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 41, 9, "C1");
+		Text2(skp, 41, 10, "C2");
+		Text2(skp, 41, 11, "HT");
+		Text2(skp, 41, 12, "TT");
+		Text2(skp, 41, 13, "PL");
 
-		sprintf_s(Buffer, "%+.4f", G->DMPRes.C2);
-		skp->Text(3 * W / 16, 10 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 55, 9, "X DVX");
+		Text2(skp, 55, 10, "D DVY");
+		Text2(skp, 55, 11, "V DVZ");
 
-		sprintf_s(Buffer, "%.3f", G->DMPRes.EIALT);
-		skp->Text(3 * W / 16, 11 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 32, 15, "PRIMARY");
+		Text2(skp, 24, 16, "DVT");
+		Text2(skp, 24, 17, "DTB");
+		Text2(skp, 24, 18, "TFF");
+		Text2(skp, 24, 19, "GMTEI");
+		Text2(skp, 24, 20, "METEI");
+		Text2(skp, 36, 16, "HP");
+		Text2(skp, 36, 17, "XR");
+		Text2(skp, 36, 18, "OOP");
 
-		sprintf_s(Buffer, "%.3f", G->DMPRes.THETEI);
-		skp->Text(3 * W / 16, 12 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 28, 21, "ETG");
+		Text2(skp, 37, 21, "ACT");
+		Text2(skp, 24, 22, "VEI");
+		Text2(skp, 24, 23, "GEI");
+		Text2(skp, 24, 24, "REI");
 
-		sprintf_s(Buffer, "%.0f", G->DMPRes.WCG);
-		skp->Text(3 * W / 16, 13 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 55, 15, "BACKUP");
 
-		sprintf_s(Buffer, "%+.1f", G->DMPRes.VGO.x);
-		skp->Text(12 * W / 16, 9 * H / 32, Buffer, strlen(Buffer));
-		sprintf_s(Buffer, "%+.1f", G->DMPRes.VGO.y);
-		skp->Text(12 * W / 16, 10 * H / 32, Buffer, strlen(Buffer));
-		sprintf_s(Buffer, "%+.1f", G->DMPRes.VGO.z);
-		skp->Text(12 * W / 16, 11 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 47, 16, "DVT");
+		Text2(skp, 47, 17, "DTB");
+		Text2(skp, 47, 18, "TFF");
+		Text2(skp, 47, 19, "GMTEI");
+		Text2(skp, 47, 20, "METEI");
+		Text2(skp, 59, 16, "HP");
+		Text2(skp, 59, 17, "XR");
+		Text2(skp, 59, 18, "OOP");
 
-		skp->Text(1 * W / 16, 15 * H / 32, "DVPR", 4);
-		skp->Text(1 * W / 16, 16 * H / 32, "VEI", 3);
-		skp->Text(1 * W / 16, 17 * H / 32, "cEI", 3);
-		skp->Text(1 * W / 16, 18 * H / 32, "REI", 3);
-		skp->Text(1 * W / 16, 19 * H / 32, "XR", 2);
-		skp->Text(1 * W / 16, 20 * H / 32, "OOP", 3);
-		skp->Text(1 * W / 16, 21 * H / 32, "TFF", 3);
-		skp->Text(1 * W / 16, 22 * H / 32, "HP", 2);
-		skp->Text(1 * W / 16, 23 * H / 32, "DW", 2);
+		Text2(skp, 49, 21, "ETG");
+		Text2(skp, 59, 21, "ACT");
+		Text2(skp, 45, 22, "VEI");
+		Text2(skp, 45, 23, "GEI");
+		Text2(skp, 45, 24, "REI");
 
-		sprintf_s(Buffer, "%.1f", G->DMPRes.DVPR);
-		skp->Text(3 * W / 16, 15 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 36, 26, "TRIMS");
+		Text2(skp, 30, 27, "L");
+		Text2(skp, 37, 27, "R");
 
-		sprintf_s(Buffer, "%.0f", G->DMPRes.VEI);
-		skp->Text(3 * W / 16, 16 * H / 32, Buffer, strlen(Buffer));
+		Text2(skp, 65, 21, "DIAG");
 
-		sprintf_s(Buffer, "%.2f", G->DMPRes.cEI);
-		skp->Text(3 * W / 16, 17 * H / 32, Buffer, strlen(Buffer));
+		skp->SetPen(pen2);
+		Line2(skp, 23, 6, 70, 6);		// Topmost horizontal
+		Line3(skp, 23, 6, 23, 24.5);	// Leftmost vertical
+		Line3(skp, 39, 8, 39, 14.5);	// Second vertical
+		Line3(skp, 53, 8, 53, 14.5);	// Third vertical
+		Line3(skp, 23, 14.5, 70, 14.5);	// Second horizontal
+		Line3(skp, 46, 14.5, 46, 21);	// Middle vertical
+		Line3(skp, 43, 21, 46, 21);		// Small horizontal
+		Line3(skp, 43, 21, 43, 29);
+		Line3(skp, 35, 21, 35, 24.5);
+		Line3(skp, 55, 21, 55, 24.5);
+		Line3(skp, 23, 24.5, 64, 24.5);		// Horizontal
+		Line3(skp, 0, 25.5, 24.5, 25.5);	// Horizontal
+		Line3(skp, 24.5, 24.5, 24.5, 30);	// Vertical
+		Line2(skp, 0, 30, 70, 30);			// Horizontal
 
-		sprintf_s(Buffer, "%.0f", G->DMPRes.REI);
-		skp->Text(3 * W / 16, 18 * H / 32, Buffer, strlen(Buffer));
+		Line3(skp, 64, 20.5, 64, 27.5);		// Left of DIAG
+		Line3(skp, 64, 20.5, 70, 20.5);		// Above of DIAG
 
-		skp->Text(3 * W / 16, 19 * H / 32, G->DMPRes.XR.c_str(), G->DMPRes.XR.size());
+		Line3(skp, 59, 27.5, 64, 27.5);		// Horizontal, left down from DIAG
 
-		sprintf_s(Buffer, "%.1f", G->DMPRes.OOP);
-		skp->Text(3 * W / 16, 20 * H / 32, Buffer, strlen(Buffer));
+		skp->SetTextColor(GetDefaultColour(2));
 
-		double mm, ss;
-		SS2MMSS(G->DMPRes.TFF, mm, ss);
-		sprintf_s(Buffer, "%02.0lf:%02.0lf", mm, ss);
-		skp->Text(3 * W / 16, 21 * H / 32, Buffer, strlen(Buffer));
+		sprintf(Buffer, "%d", DisplayedDODSolution);
+		Text2(skp, 6, 3, Buffer);
 
-		sprintf_s(Buffer, "%.1f", G->DMPRes.HP);
-		skp->Text(3 * W / 16, 22 * H / 32, Buffer, strlen(Buffer));
+		DMPOutputTable* tab = &G->dmpData.OutputData[DisplayedDODSolution - 1];
 
-		sprintf_s(Buffer, "%.0f", G->DMPRes.DW);
-		skp->Text(3 * W / 16, 23 * H / 32, Buffer, strlen(Buffer));
+		if (tab->ErrorCode >= 0)
+		{
+			Text_Int(skp, 24, 3, "%d", tab->SEQ);
+			Text_Int(skp, 65, 23, "M%02d", tab->MDIAG);
+			Text_Int(skp, 65, 25, "B%02d", tab->BDIAG);
+			Text_Int(skp, 65, 28, "T%02d", tab->TDIAG);
+			Text_Int(skp, 65, 29, "V%02d", tab->VDIAG);
 
-		skp->Text(10 * W / 16, 13 * H / 32, "EI - 5 MM303 INRTL ATT", 22);
-		skp->Text(10 * W / 16, 14 * H / 32, "R", 1);
-		skp->Text(10 * W / 16, 15 * H / 32, "P", 1);
-		skp->Text(10 * W / 16, 16 * H / 32, "Y", 1);
+			if (tab->ErrorCode == 0)
+			{
+				Text2(skp, 33, 4, tab->PLSID);
+				Text2(skp, 52, 4, tab->RLSID);
+				Text2(skp, 6, 5, tab->TGMD);
+				Text2(skp, 28, 5, tab->PROPUSAGE);
+				Text2(skp, 46, 5, tab->GMODE);
+				sprintf(Buffer, "%d", tab->COL);
+				Text2(skp, 9, 6, Buffer);
+				Text2(skp, 8, 7, tab->THRPR);
+				Text2(skp, 18, 7, tab->THRBU);
+				LWPGMT2String(Buffer, tab->GMT_TIG);
+				Text2(skp, 7, 10, Buffer);
+				DMTMET2String(Buffer, tab->MET_TIG);
+				Text2(skp, 7, 11, Buffer);
+				sprintf(Buffer, "%3.0lf", tab->ROLLTIG);
+				Text2(skp, 9, 12, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->BurnAtt_I.x);
+				Text2(skp, 7, 13, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->BurnAtt_H.x);
+				Text2(skp, 17, 13, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->BurnAtt_I.y);
+				Text2(skp, 7, 14, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->BurnAtt_H.y);
+				Text2(skp, 17, 14, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->BurnAtt_I.z);
+				Text2(skp, 7, 15, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->BurnAtt_H.z);
+				Text2(skp, 17, 15, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->HIG);
+				Text2(skp, 6, 16, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->TA);
+				Text2(skp, 17, 16, Buffer);
+				GMT2String_DDDHHMMSS(Buffer, tab->GMT_MM303);
+				Text2(skp, 10, 17, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM303_Att_I.x);
+				Text2(skp, 7, 18, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM303_Att_I.y);
+				Text2(skp, 7, 19, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM303_Att_I.z);
+				Text2(skp, 7, 20, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM303_Att_H.x);
+				Text2(skp, 17, 18, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM303_Att_H.y);
+				Text2(skp, 17, 19, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM303_Att_H.z);
+				Text2(skp, 17, 20, Buffer);
+				GMT2String_DDDHHMMSS(Buffer, tab->GMT_MM304);
+				Text2(skp, 10, 21, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM304_Att_I.x);
+				Text2(skp, 7, 22, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM304_Att_I.y);
+				Text2(skp, 7, 23, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM304_Att_I.z);
+				Text2(skp, 7, 24, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM304_Att_H.x);
+				Text2(skp, 17, 22, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM304_Att_H.y);
+				Text2(skp, 17, 23, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->MM304_Att_H.z);
+				Text2(skp, 17, 24, Buffer);
 
-		sprintf_s(Buffer, "%03.0f", G->DMPRes.EIminus5Att.x);
-		skp->Text(12 * W / 16, 14 * H / 32, Buffer, strlen(Buffer));
-		sprintf_s(Buffer, "%03.0f", G->DMPRes.EIminus5Att.y);
-		skp->Text(12 * W / 16, 15 * H / 32, Buffer, strlen(Buffer));
-		sprintf_s(Buffer, "%03.0f", G->DMPRes.EIminus5Att.z);
-		skp->Text(12 * W / 16, 16 * H / 32, Buffer, strlen(Buffer));
+				sprintf(Buffer, "%6.0lf", tab->WTIG);
+				Text2(skp, 6, 26, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->WPBO);
+				Text2(skp, 6, 27, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->WBBO);
+				Text2(skp, 6, 28, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->DVIMP);
+				Text2(skp, 6, 29, Buffer);
+				sprintf(Buffer, "%5.0lf", tab->OFUP);
+				Text2(skp, 18, 28, Buffer);
+				sprintf(Buffer, "%5.0lf", tab->OFUB);
+				Text2(skp, 18, 29, Buffer);
 
-		skp->SetTextAlign(oapi::Sketchpad::CENTER);
-		skp->Text(1 * W / 2, 31 * H / 32, G->DMPRes.ErrorMessage.c_str(), G->DMPRes.ErrorMessage.length());
+				double ss;
+				int hh, mm;
+
+				OrbMech::days2hms(fmod(tab->GMT_TIG / 86400.0, 1.0), hh, mm, ss);
+				sprintf(Buffer, "%4d", hh);
+				Text2(skp, 33, 9, Buffer);
+				sprintf(Buffer, "%4d", mm);
+				Text2(skp, 33, 10, Buffer);
+				sprintf(Buffer, "%4.0lf", ss * 100.0);
+				Text2(skp, 33, 11, Buffer);
+
+				OrbMech::days2hms(fmod(tab->MET_TIG / 86400.0, 1.0), hh, mm, ss);
+				sprintf(Buffer, "%4d", hh);
+				Text2(skp, 33, 12, Buffer);
+				sprintf(Buffer, "%4d", mm);
+				Text2(skp, 33, 13, Buffer);
+				sprintf(Buffer, "%4.0lf", ss * 100.0);
+				Text2(skp, 33, 14, Buffer);
+
+				sprintf(Buffer, "%7.0lf", tab->PEG4_C1);
+				Text2(skp, 44, 9, Buffer);
+				sprintf(Buffer, "%7.4lf", tab->PEG4_C2);
+				Text2(skp, 44, 10, Buffer);
+				sprintf(Buffer, "%7.3lf", tab->PEG4_HT);
+				Text2(skp, 44, 11, Buffer);
+				sprintf(Buffer, "%7.3lf", tab->PEG4_THETAT);
+				Text2(skp, 44, 12, Buffer);
+				sprintf(Buffer, "%7.0lf", tab->PEG4_PL);
+				Text2(skp, 44, 13, Buffer);
+
+				sprintf(Buffer, "%7.1lf", tab->PEG7_DV_LVLH.x);
+				Text2(skp, 61, 9, Buffer);
+				sprintf(Buffer, "%7.1lf", tab->PEG7_DV_LVLH.y);
+				Text2(skp, 61, 10, Buffer);
+				sprintf(Buffer, "%7.1lf", tab->PEG7_DV_LVLH.z);
+				Text2(skp, 61, 11, Buffer);
+
+				sprintf(Buffer, "%7.1lf", tab->DVT_PR);
+				Text2(skp, 27, 16, Buffer);
+				TimeString_MMSSC(Buffer, tab->DTB_PR);
+				Text2(skp, 27, 17, Buffer);
+				TimeString_MMSS(Buffer, tab->TFF_PR);
+				Text2(skp, 27, 18, Buffer);
+				GMT2String_DDDHHMMSS(Buffer, tab->GMTEI_PR);
+				Text2(skp, 33, 19, Buffer);
+				MET2String4(Buffer, tab->METEI_PR);
+				Text2(skp, 33, 20, Buffer);
+
+				sprintf(Buffer, "%5.1lf", tab->HP_PR);
+				Text2(skp, 40, 16, Buffer);
+				sprintf(Buffer, "%c", tab->XR_PR_DIR);
+				Text2(skp, 38, 17, Buffer);
+				sprintf(Buffer, "%5.0lf", tab->XR_PR);
+				Text2(skp, 40, 17, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->OOP_PR);
+				Text2(skp, 40, 18, Buffer);
+
+				sprintf(Buffer, "%6.0lf", tab->VEI_PR_ETG);
+				Text2(skp, 27, 22, Buffer);
+				sprintf(Buffer, "%6.2lf", tab->GEI_PR_ETG);
+				Text2(skp, 27, 23, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->REI_PR_ETG);
+				Text2(skp, 27, 24, Buffer);
+
+				sprintf(Buffer, "%6.0lf", tab->VEI_PR_ACT);
+				Text2(skp, 36, 22, Buffer);
+				sprintf(Buffer, "%6.2lf", tab->GEI_PR_ACT);
+				Text2(skp, 36, 23, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->REI_PR_ACT);
+				Text2(skp, 36, 24, Buffer);
+
+				sprintf(Buffer, "%7.1lf", tab->DVT_BU);
+				Text2(skp, 50, 16, Buffer);
+				TimeString_MMSSC(Buffer, tab->DTB_BU);
+				Text2(skp, 50, 17, Buffer);
+				TimeString_MMSS(Buffer, tab->TFF_BU);
+				Text2(skp, 50, 18, Buffer);
+				GMT2String_DDDHHMMSS(Buffer, tab->GMTEI_BU);
+				Text2(skp, 56, 19, Buffer);
+				MET2String4(Buffer, tab->METEI_BU);
+				Text2(skp, 56, 20, Buffer);
+
+				sprintf(Buffer, "%5.1lf", tab->HP_BU);
+				Text2(skp, 63, 16, Buffer);
+				sprintf(Buffer, "%c", tab->XR_BU_DIR);
+				Text2(skp, 61, 17, Buffer);
+				sprintf(Buffer, "%5.0lf", tab->XR_BU);
+				Text2(skp, 63, 17, Buffer);
+				sprintf(Buffer, "%5.1lf", tab->OOP_BU);
+				Text2(skp, 63, 18, Buffer);
+
+				sprintf(Buffer, "%6.0lf", tab->VEI_BU_ETG);
+				Text2(skp, 48, 22, Buffer);
+				sprintf(Buffer, "%6.2lf", tab->GEI_BU_ETG);
+				Text2(skp, 48, 23, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->REI_BU_ETG);
+				Text2(skp, 48, 24, Buffer);
+
+				sprintf(Buffer, "%6.0lf", tab->VEI_BU_ACT);
+				Text2(skp, 56, 22, Buffer);
+				sprintf(Buffer, "%6.2lf", tab->GEI_BU_ACT);
+				Text2(skp, 56, 23, Buffer);
+				sprintf(Buffer, "%6.0lf", tab->REI_BU_ACT);
+				Text2(skp, 56, 24, Buffer);
+
+				Text2(skp, 26, 26, tab->TRIMS_SRC);
+
+				sprintf(Buffer, "%6.2lf", tab->TRIMS_LP);
+				Text2(skp, 27, 28, Buffer);
+				sprintf(Buffer, "%6.2lf", tab->TRIMS_LY);
+				Text2(skp, 27, 29, Buffer);
+
+				sprintf(Buffer, "%6.2lf", tab->TRIMS_RP);
+				Text2(skp, 35, 28, Buffer);
+				sprintf(Buffer, "%6.2lf", tab->TRIMS_RY);
+				Text2(skp, 35, 29, Buffer);
+			}
+			else
+			{
+				Text2(skp, 25, 31, tab->ErrorMessage);
+			}
+
+			if (G->dmpTransferFlag)
+			{
+				Text2(skp, 25, 31, "Transfer successful");
+			}
+		}
+		else
+		{
+			Text2(skp, 25, 31, "No Data");
+		}
 	}
 	else if (screen == 14)
 	{
 		skp->Text(1 * W / 16, 2 * H / 14, "Maneuver Constraints Table", 27);
 		skp->Text(1 * W / 16, 4 * H / 14, "Maneuver Evaluation Table", 25);
 		skp->Text(1 * W / 16, 6 * H / 14, "Maneuver Transfer Table", 23);
-		skp->Text(1 * W / 16, 8 * H / 14, "Detailed Maneuver Table", 23);
 	}
 	else if (screen == 15)
 	{
@@ -1380,6 +1616,7 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 		skp->Text(1 * W / 16, 4 * H / 14, "Instrument Definition Table", 27);
 		skp->Text(1 * W / 16, 6 * H / 14, "Ground Targets", 14);
 		skp->Text(1 * W / 16, 8 * H / 14, "Instrument Mount Matrix Table", 29);
+		skp->Text(1 * W / 16, 10 * H / 14, "Detailed Maneuver Table", 23);
 		skp->Text(1 * W / 16, 12 * H / 14, "Checkout Monitor", 16);
 	}
 	else if (screen == 16)
@@ -2156,6 +2393,263 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 			j += 3;
 		}
 	}
+	else if (screen == 21)
+	{
+		skp->SetTextAlign(oapi::Sketchpad::CENTER);
+		skp->Text(W / 2, 2 * H / 36, "DMP Menu", 8);
+		skp->SetTextAlign(oapi::Sketchpad::LEFT);
+
+		skp->Text(1 * W / 16, 2 * H / 14, "Input Menu", 10);
+		skp->Text(1 * W / 16, 4 * H / 14, "DCT Summary", 11);
+		skp->Text(1 * W / 16, 6 * H / 14, "Deorbit Constraints", 19);
+		skp->Text(1 * W / 16, 8 * H / 14, "Landing Site Table", 18);
+
+		skp->SetTextAlign(oapi::Sketchpad::RIGHT);
+		skp->Text(15 * W / 16, 2 * H / 14, "Deorbit Summary", 15);
+		skp->Text(15 * W / 16, 4 * H / 14, "Deorbit Digitals", 16);
+	}
+	else if (screen == 22)
+	{
+		skp->SetFont(font4);
+		GetCharSize(skp, CW, CH);
+
+		Text2(skp, 20, 1, "LANDING SITE TABLE");
+
+		Text2(skp, 6, 3, "  ID      LATD     LONG     ALT    AZIM");
+
+		sprintf(Buffer, "%d/%d", LSTScroll + 1, 1 + (G->dmpData.LST.size() / FDOMFD_LST_MAX_SITES));
+		Text2(skp, 50, 3, Buffer);
+
+		DMPSite temp;
+		int j;
+
+		for (unsigned i = 0; i < FDOMFD_LST_MAX_SITES; i++)
+		{
+			j = i + LSTScroll * FDOMFD_LST_MAX_SITES;
+
+			if (j >= G->dmpData.LST.size()) break;
+			temp = G->dmpData.LST[j];
+
+			sprintf(Buffer, "%6s %8.4lf %9.4lf %7.1lf %6.2lf", temp.name.c_str(), temp.Lat* DEG, temp.Lng* DEG, temp.Alt / 0.3048, temp.Azi * DEG);
+			Text2(skp, 6, 6 + i, Buffer);
+		}
+	}
+	else if (screen == 23)
+	{
+		// DCT Summary
+		skp->SetFont(font4);
+		GetCharSize(skp, CW, CH);
+
+		Text2(skp, 20, 1, "DEORBIT CONSTRAINTS SUMMARY");
+
+		Text2(skp, 1, 5, "Column");
+		Text2(skp, 1, 6, "Site");
+		Text2(skp, 1, 7, "Thruster");
+		Text2(skp, 1, 8, "Pre-Bank");
+
+		char buff1[4], buff2[4];
+
+		for (int i = 0; i < 6; i++)
+		{
+			sprintf(Buffer, "%d", i + 1);
+			Text2(skp, 12 + i * 7, 5, Buffer);
+			Text2(skp, 12 + i * 7, 6, G->dmpData.Constraints[i].PLSID.substr(0,3));
+			FDODefs::GetMTTThrusterType(buff1, G->dmpData.Constraints[i].INGPR);
+			FDODefs::GetMTTThrusterType(buff2, G->dmpData.Constraints[i].INGBU);
+			sprintf(Buffer, "%s/%s", buff1, buff2);
+			Text2(skp, 12 + i * 7, 7, Buffer);
+			sprintf(Buffer, "%.0lf", G->dmpData.Constraints[i].MM304_PHI);
+			Text2(skp, 12 + i * 7, 8, Buffer);
+		}
+	}
+	else if (screen == 24)
+	{
+		skp->SetFont(font4);
+		GetCharSize(skp, CW, CH);
+
+		std::string strtemp;
+		char buff1[4];
+		DeorbitConstraints* dct;
+		int xoff;
+
+		skp->SetTextColor(COLOR_CYAN);
+
+		Text2(skp, 24, 1, "DEORBIT CONSTRAINTS TABLE");
+
+		//for (int i = 0; i < 2; i++)
+		//{
+			// skp->SetTextColor(COLOR_CYAN);
+			xoff = 12; // i == 0 ? 0 : 32;
+			
+			Text2(skp, 1 + xoff, 3, "DEORBIT       COL");
+			Text2(skp, 1 + xoff, 4, "TDOOR (1)       (HH:MM)");
+			Text2(skp, 1 + xoff, 5, "THR-PR/BU  (2)     /(3)");
+			Text2(skp, 1 + xoff, 6, "TRIMS (4)");
+			Text2(skp, 1 + xoff, 7, "PROPUSAGE (5)");
+			Text2(skp, 1 + xoff, 8, "GUIDMODE (6)");
+			Text2(skp, 1 + xoff, 9, "TVROLL  (7)");
+			Text2(skp, 1 + xoff, 10, "C1 (8)         C2 (9)");
+			Text2(skp, 1 + xoff, 11, "REI (10)         TFF (11)");
+			Text2(skp, 1 + xoff, 13, "POSTBURN");
+			Text2(skp, 1 + xoff, 14, "           MM303       MM304");
+			Text2(skp, 1 + xoff, 15, "DT    (12)        (13)");
+			Text2(skp, 1 + xoff, 16, "ALPHA (14)        (15)");
+			Text2(skp, 1 + xoff, 17, "BETA  (16)        (17)");
+			Text2(skp, 1 + xoff, 18, "PHI   (18)        (19)");
+			Text2(skp, 1 + xoff, 20, "ENTRY");
+			Text2(skp, 1 + xoff, 22, "NCYCLE (20)     D23C (21)");
+			Text2(skp, 1 + xoff, 23, "ELEVON SCHEDULE      (22)");
+			Text2(skp, 1 + xoff, 24, "ATMOS  (23)");
+			Text2(skp, 1 + xoff, 25, "VR     (24)");
+			Text2(skp, 1 + xoff, 26, "                          APPR");
+			Text2(skp, 1 + xoff, 27, "PLSID (25)           (26)");
+			Text2(skp, 1 + xoff, 28, "RLSID (27)           (28)");
+
+			skp->SetTextColor(GetDefaultColour(2));
+
+			dct = &G->dmpData.Constraints[DisplayedDCTColumn - 1];
+
+			sprintf(Buffer, "%d", DisplayedDCTColumn);
+			Text2(skp, 19 + xoff, 3, Buffer);
+			FDODefs::GetMTTThrusterType(buff1, dct->INGPR);
+			Text2(skp, 16 + xoff, 5, buff1);
+			FDODefs::GetMTTThrusterType(buff1, dct->INGBU);
+			Text2(skp, 25 + xoff, 5, buff1);
+
+			if (dct->PROPUSAGE == 2)
+			{
+				strtemp = "IPLANE";
+			}
+			else
+			{
+				strtemp = "WASTE";
+			}
+			Text2(skp, 17 + xoff, 7, strtemp);
+
+			if (dct->GUIDMODE == FDODefs::GUID::PEG4D)
+			{
+				strtemp = "PEG4";
+			}
+			else
+			{
+				strtemp = "PEG7";
+			}
+			Text2(skp, 19 + xoff, 8, strtemp);
+			sprintf(Buffer, "%.0lf", dct->TVROLL);
+			Text2(skp, 19 + xoff, 9, Buffer);
+
+			TimeString_MMSS(Buffer, dct->TFF);
+			Text2(skp, 27 + xoff, 11, Buffer);
+
+			TimeString_MMSS(Buffer, dct->MM303_DT);
+			Text2(skp, 12 + xoff, 15, Buffer);
+			TimeString_MMSS(Buffer, dct->MM304_DT);
+			Text2(skp, 24 + xoff, 15, Buffer);
+
+			sprintf(Buffer, "%.1lf", dct->MM303_ALPHA);
+			Text2(skp, 12 + xoff, 16, Buffer);
+			sprintf(Buffer, "%.1lf", dct->MM304_ALPHA);
+			Text2(skp, 24 + xoff, 16, Buffer);
+			sprintf(Buffer, "%.0lf", dct->MM303_BETA);
+			Text2(skp, 12 + xoff, 17, Buffer);
+			sprintf(Buffer, "%.0lf", dct->MM304_BETA);
+			Text2(skp, 24 + xoff, 17, Buffer);
+			sprintf(Buffer, "%.0lf", dct->MM303_PHI);
+			Text2(skp, 12 + xoff, 18, Buffer);
+			sprintf(Buffer, "%.0lf", dct->MM304_PHI);
+			Text2(skp, 24 + xoff, 18, Buffer);
+
+			Text2(skp, 12 + xoff, 27, dct->PLSID);
+			Text2(skp, 12 + xoff, 28, dct->RLSID);
+
+			if (dct->PLS_APPR == 0) strtemp = "OVHD";
+			else strtemp = "STIN";
+			Text2(skp, 27 + xoff, 27, strtemp);
+
+			if (dct->RLS_APPR == 0) strtemp = "OVHD";
+			else strtemp = "STIN";
+			Text2(skp, 27 + xoff, 28, strtemp);
+		//}
+	}
+	else if (screen == 25)
+	{
+		skp->SetFont(font3);
+		GetCharSize(skp, CW, CH);
+		skp->SetTextColor(COLOR_CYAN);
+
+		Text2(skp, 27, 1, "DEORBIT SUMMARY TABLE");
+
+		Text2(skp, 0, 3, " =========================================================================");
+		Text2(skp, 0, 4, "|SOL/SEQ|      METIG       |  DVPR  | PREBANK |           |  VEI  |  OOP  |");
+		Text2(skp, 0, 5, "| PLSID |   METIG THRESH   |  OFUP  | PROPUSG |DIAGNOSTICS|  cEI  |  TFF  |");
+		Text2(skp, 0, 6, "| RLSID |    VID/EPH/COL   | OFI    | TGMD    |           | REI   |RLCMD  |");
+		Text2(skp, 0, 7, "| ORB   |      METV        |  DVIMP | PRI  BU |           |  XR   |  HP   |");
+
+		for (int i = 0; i < 7; i++)
+		{
+			Text2(skp, 0, 8 + i * 5, "|=========================================================================|");
+			Text2(skp, 0, 9 + i * 5, "|   /   |                  |        |         |           |       |       |");
+			Text2(skp, 0, 10 + i * 5, "|       |                  |        |         |           |       |       |");
+			Text2(skp, 0, 11 + i * 5, "|       |                  |        |         |           |       |       |");
+			Text2(skp, 0, 12 + i * 5, "|       |                  |        |         |           |       |       |");
+		}
+		Text2(skp, 0, 13 + 6 * 5, " =========================================================================");
+
+		skp->SetTextColor(GetDefaultColour(2));
+
+		DMPOutputTable* tab;
+
+		for (int i = 0; i < 7; i++)
+		{
+			tab = &G->dmpData.OutputData[i + DeorbSummScroll];
+
+			Text_Int(skp, 1, 9 + i * 5, "%3d", i + DeorbSummScroll + 1);
+
+			// No data?
+			if (tab->ErrorCode < 0) continue;
+
+			Text_Int(skp, 5, 9 + i * 5, "%2d", tab->SEQ);
+			Text_Int(skp, 49, 9 + i * 5, "M%02d", tab->MDIAG);
+			Text_Int(skp, 53, 10 + i * 5, "T%02d", tab->TDIAG);
+			Text_Int(skp, 49, 11 + i * 5, "B%02d", tab->BDIAG);
+			Text_Int(skp, 53, 11 + i * 5, "V%02d", tab->VDIAG);
+
+			// Error?
+			if (tab->ErrorCode) continue;
+			
+			MET2String(Buffer, tab->MET_TIG);
+			Text2(skp, 10, 9 + i * 5, Buffer);
+
+			Text_Double(skp, 29, 9 + i * 5, "%6.1lf", tab->DVT_PR);
+			Text_Double(skp, 40, 9 + i * 5, "%-3.0lf", tab->PREBANK);
+			Text_Double(skp, 60, 9 + i * 5, "%.0lf", tab->VEI_PR_ACT);
+			Text_Double(skp, 68, 9 + i * 5, "%-5.1lf", tab->OOP_PR);
+
+			Text2(skp, 2, 10 + i * 5, tab->PLSID);
+			MET2String(Buffer, tab->MET_TIG_THRESH);
+			Text2(skp, 10, 10 + i * 5, Buffer);
+			Text_Double(skp, 31, 10 + i * 5, "%-5.0lf", tab->OFUP);
+			Text2(skp, 39, 10 + i * 5, tab->PROPUSAGE);
+			Text_Double(skp, 60, 10 + i * 5, "%-5.2lf", tab->GEI_PR_ACT);
+			TimeString_MMSS(Buffer, tab->TFF_PR);
+			Text2(skp, 68, 10 + i * 5, Buffer);
+
+			Text2(skp, 2, 11 + i * 5, tab->RLSID);
+			Text_Int(skp, 23, 11 + i * 5, "%2d", tab->COL);
+			Text2(skp, 39, 11 + i * 5, tab->TGMD);
+			Text_Double(skp, 60, 11 + i * 5, "%5.0lf", tab->REI_PR_ACT);
+
+			MET2String(Buffer, tab->METV);
+			Text2(skp, 10, 12 + i * 5, Buffer);
+			Text_Double(skp, 30, 12 + i * 5, "%-5.0lf", tab->DVIMP);
+			Text2(skp, 37, 12 + i * 5, tab->THRPR);
+			Text2(skp, 42, 12 + i * 5, tab->THRBU);
+			sprintf(Buffer, "%c%-4.0lf", tab->XR_PR_DIR, tab->XR_PR);
+			Text2(skp, 60, 12 + i * 5, Buffer);
+			Text_Double(skp, 68, 12 + i * 5, "%-4.1lf", tab->HP_PR);
+		}
+		
+	}
 	return true;
 }
 
@@ -2212,7 +2706,7 @@ void ShuttleFDOMFD::menuSetDOPSPage()
 	SetScreen(9);
 }
 
-void ShuttleFDOMFD::menuSetDMPPage()
+void ShuttleFDOMFD::menuSetDMPInputMenuPage()
 {
 	SetScreen(10);
 }
@@ -2237,7 +2731,7 @@ void ShuttleFDOMFD::menuSetOMPMenuPage()
 	SetScreen(14);
 }
 
-void ShuttleFDOMFD::menuSetAttitudeAndPointingPage()
+void ShuttleFDOMFD::menuSetDisplaysPage()
 {
 	SetScreen(15);
 }
@@ -2277,6 +2771,32 @@ void ShuttleFDOMFD::menuSetGroundTargetPage()
 void ShuttleFDOMFD::menuSetMountMatrixTablePage()
 {
 	SetScreen(20);
+}
+
+void ShuttleFDOMFD::menuSetDMPMenuPage()
+{
+	SetScreen(21);
+}
+
+void ShuttleFDOMFD::menuSetLandingSiteTablePage()
+{
+	LSTScroll = 0;
+	SetScreen(22);
+}
+
+void ShuttleFDOMFD::menuSetDCTSummaryPage()
+{
+	SetScreen(23);
+}
+
+void ShuttleFDOMFD::menuSetDCTPage()
+{
+	SetScreen(24);
+}
+
+void ShuttleFDOMFD::menuSetDeorbitSummaryPage()
+{
+	SetScreen(25);
 }
 
 void ShuttleFDOMFD::SetScreen(int s)
@@ -2337,9 +2857,31 @@ void ShuttleFDOMFD::Text2(oapi::Sketchpad* skp, int x, int y, std::string val)
 	Text(skp, CW * x, CH * y, val);
 }
 
+void ShuttleFDOMFD::Text_Double(oapi::Sketchpad* skp, int x, int y, const char* format, double val)
+{
+	sprintf(Buffer, format, val);
+	Text(skp, CW * x, CH * y, Buffer);
+}
+
+void ShuttleFDOMFD::Text_Int(oapi::Sketchpad* skp, int x, int y, const char* format, int val)
+{
+	sprintf(Buffer, format, val);
+	Text(skp, CW * x, CH * y, Buffer);
+}
+
 void ShuttleFDOMFD::Line2(oapi::Sketchpad* skp, int x0, int y0, int x1, int y1)
 {
 	skp->Line((CW * (2 * x0 + 1)) / 2 , (CH * (2 * y0 + 1)) / 2 , (CW * (2 * x1 + 1)) / 2 , (CH * (2 * y1 + 1)) / 2);
+}
+
+int Line3Pos(double a, int b)
+{
+	return (int)(0.5 * (2.0 * a + 1.0) * (double)b);
+}
+
+void ShuttleFDOMFD::Line3(oapi::Sketchpad* skp, double x0, double y0, double x1, double y1)
+{
+	skp->Line(Line3Pos(x0, CW), Line3Pos(y0, CH), Line3Pos(x1, CW), Line3Pos(y1, CH));
 }
 
 void ShuttleFDOMFD::MET2String(char *buf, double MET)
@@ -2372,6 +2914,7 @@ void ShuttleFDOMFD::MET2String4(char* buf, double MET)
 
 void ShuttleFDOMFD::DMTMET2String(char *buf, double MET)
 {
+	// Format: DDD:HH:MM:SS.S
 	MET = round(MET*10.0) / 10.0;
 	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%04.1f", floor(MET / 86400.0), floor(fmod(MET, 86400.0) / 3600.0), floor(fmod(MET, 3600.0) / 60.0), fmod(MET, 60.0));
 }
@@ -2392,6 +2935,7 @@ void ShuttleFDOMFD::GMT2String2(char *buf, double GMT)
 
 void ShuttleFDOMFD::LWPGMT2String(char *buf, double GMT)
 {
+	// Format: DDD:HH:MM:SS.S
 	GMT = round(GMT*1000.0) / 1000.0;
 	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%04.1f", floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
 }
@@ -2399,6 +2943,33 @@ void ShuttleFDOMFD::LWPGMT2String(char *buf, double GMT)
 void ShuttleFDOMFD::LTPGMT2String(char *buf, double GMT)
 {
 	sprintf_s(buf, 100, "%d:%03.0f:%02.0f:%02.0f:%06.3f", G->sescnst.Year, floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
+}
+
+void ShuttleFDOMFD::GMT2String_DDDHHMMSS(char* buf, double GMT)
+{
+	// Format: DDD:HH:MM:SS
+	GMT = round(GMT);
+	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%02.0f", floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
+}
+
+void ShuttleFDOMFD::TimeString_MMSS(char* buf, double dt)
+{
+	// Format: MM:SS
+	double mm, ss;
+
+	SS2MMSS(abs(dt), mm, ss);
+	if (dt < 0.0) mm = -mm;
+	sprintf_s(buf, 100, "%02.0lf:%02.0lf", mm, ss);
+}
+
+void ShuttleFDOMFD::TimeString_MMSSC(char* buf, double dt)
+{
+	// Format: MM:SS.S
+	double mm, ss;
+
+	SS2MMSS(abs(dt), mm, ss);
+	if (dt < 0.0) mm = -mm;
+	sprintf_s(buf, 100, "%02.0lf:%04.1lf", mm, ss);
 }
 
 double ShuttleFDOMFD::DDDHHHMMSS2MET(int dd, int hh, int mm, double ss)
@@ -4028,60 +4599,184 @@ void ShuttleFDOMFD::menuCycleDOPSPage()
 
 void ShuttleFDOMFD::menuDMPCycleTIGOption()
 {
-	if (G->DMPOpt.ITIGFR < 1)
+	if (G->dmpInputs.ITIGFR < 1)
 	{
-		G->DMPOpt.ITIGFR = 1;
+		G->dmpInputs.ITIGFR = 1;
 	}
 	else
 	{
-		G->DMPOpt.ITIGFR = 0;
+		G->dmpInputs.ITIGFR = 0;
 	}
 }
 
 void ShuttleFDOMFD::menuDMPInputTIG()
 {
-	if (G->DMPOpt.ITIGFR == 0)
+	if (G->dmpInputs.ITIGFR == 0)
 	{
-		GenericMETInput(&G->DMPOpt.TIG, "Input time of ignition in DD:HH:MM:SS");
+		GenericMETInput(&G->dmpInputs.TIG, "Input time of ignition in DD:HH:MM:SS");
 	}
 	else
 	{
-		GenericMETInput(&G->DMPOpt.TTHRSH, "Input threshold time in DD:HH:MM:SS");
+		GenericMETInput(&G->dmpInputs.TTHRSH, "Input threshold time in DD:HH:MM:SS");
 	}
 }
 
 void ShuttleFDOMFD::menuDMPInputPropellantWaste()
 {
-	GenericDoubleInput(&G->DMPOpt.WCGOMS, "Enter propellant to be wasted in pounds (0 for in-plane):", LBM2KG);
+	GenericDoubleInput(&G->dmpInputs.WCGOMS, "Enter total propellant to be burned in pounds (only used with propellant wasting option):", LBM2KG);
 }
 
-void ShuttleFDOMFD::menuDMPCyclePrimaryThruster()
+void ShuttleFDOMFD::menuDMPDCTColumn()
 {
-	if (G->DMPOpt.INGPR < 16)
+	GenericIntInput(&G->dmpInputs.COL, "Enter constraints table column number (1-6):", 1, 6);
+}
+
+void ShuttleFDOMFD::menuDMPSolutionNumber()
+{
+	GenericIntInput(&G->dmpInputs.SOL, "Enter output solution number (1-20):", 1, 20);
+}
+
+void ShuttleFDOMFD::menuSelectDODSolution()
+{
+	GenericIntInput(&DisplayedDODSolution, "Select displayed solution (1-20):", 1, 20);
+}
+
+void ShuttleFDOMFD::menuTransferDMPToDMT()
+{
+	G->TransferDMPToDMT(DisplayedDODSolution);
+}
+
+void ShuttleFDOMFD::menuScrollLSTUp()
+{
+	if (LSTScroll > 0) LSTScroll--;
+}
+
+void ShuttleFDOMFD::menuScrollLSTDown()
+{
+	if ((LSTScroll + 1) * FDOMFD_LST_MAX_SITES < G->dmpData.LST.size()) LSTScroll++;
+}
+
+void ShuttleFDOMFD::menuScrollDeorbSummUp()
+{
+	if (DeorbSummScroll > 0) DeorbSummScroll--;
+}
+
+void ShuttleFDOMFD::menuScrollDeorbSummDown()
+{
+	if (DeorbSummScroll < 13) DeorbSummScroll++;
+}
+
+void ShuttleFDOMFD::menuCycleDisplayedDCTColumn()
+{
+	if (DisplayedDCTColumn < 6)
 	{
-		G->DMPOpt.INGPR += 2;
+		DisplayedDCTColumn++;
 	}
 	else
 	{
-		G->DMPOpt.INGPR = 12;
+		DisplayedDCTColumn = 1;
 	}
 }
 
-void ShuttleFDOMFD::menuDMPCycleBackupThruster()
+void ShuttleFDOMFD::menuSetDCTInput()
 {
-	if (G->DMPOpt.INGBU < 16)
-	{
-		G->DMPOpt.INGBU += 2;
-	}
-	else
-	{
-		G->DMPOpt.INGBU = 12;
-	}
+	bool DCTInputsInputBox(void* id, char* str, void* data);
+	oapiOpenInputBox("Change DCT value (Format: number value)", DCTInputsInputBox, 0, 20, (void*)this);
 }
 
-void ShuttleFDOMFD::menuDMPLandingSite()
+bool DCTInputsInputBox(void* id, char* str, void* data)
 {
-	GenericStringInput(&G->DMPLandingSite, "Input landing site:");
+	int num;
+	char buff[128];
+
+	if (sscanf(str, "%d %s", &num, buff) == 2)
+	{
+		return ((ShuttleFDOMFD*)data)->set_DCTInputs(num, buff);
+	}
+	return false;
+}
+
+bool ShuttleFDOMFD::set_DCTInputs(int num, char* val)
+{
+	DeorbitConstraints* dct = &G->dmpData.Constraints[DisplayedDCTColumn - 1];
+	std::string strtemp(val);
+
+	switch (num)
+	{
+	case 1: // TDOOR
+		{
+			int val1, val2;
+			if (sscanf(val, "%d:%d", &val1, &val2) != 2)
+			{
+				return false;
+			}
+			dct->TDOOR = (double)((val1 * 60 + val2) * 60);
+		}
+		break;
+	case 2: // Primary Thruster
+	{
+		FDODefs::THRUSTERS thr = FDODefs::GetMTTThrusterType(val);
+
+		if (thr == FDODefs::THRUSTERS::NOTHRU) return false;
+
+		dct->INGPR = thr;
+	}
+	break;
+	case 3: // Backup Thruster
+	{
+		FDODefs::THRUSTERS thr = FDODefs::GetMTTThrusterType(val);
+
+		if (thr == FDODefs::THRUSTERS::NOTHRU) return false;
+
+		dct->INGBU = thr;
+	}
+	break;
+	case 5: // Propellant Usage
+		if (strtemp == "IPLANE")
+		{
+			dct->PROPUSAGE = 2;
+		}
+		else if (strtemp == "WASTE")
+		{
+			dct->PROPUSAGE = 1;
+		}
+		else return false;
+		break;
+	case 6: // Guidance Mode
+		if (strtemp == "PEG4")
+		{
+			dct->GUIDMODE = FDODefs::GUID::PEG4D;
+		}
+		else if (strtemp == "PEG7")
+		{
+			dct->GUIDMODE = FDODefs::GUID::PEG7;
+		}
+		else return false;
+		break;
+	case 7: // TV Roll
+		dct->TVROLL = atof(val);
+		break;
+	case 11: // TFF
+		{
+			int val1, val2;
+			if (sscanf(val, "%d:%d", &val1, &val2) != 2)
+			{
+				return false;
+			}
+			dct->TFF = (double)(val1 * 60 + val2);
+		}
+		break;
+	case 19: // MM304 PHI
+		dct->MM304_PHI = atof(val);
+		break;
+	case 25: // Primary Runway
+		dct->PLSID = strtemp;
+		break;
+	case 26: // Redesignation Runway
+		dct->RLSID = strtemp;
+		break;
+	}
+	return true;
 }
 
 void ShuttleFDOMFD::menuSetSupersighterInputs()
@@ -4223,11 +4918,13 @@ bool GenericMETInputBox(void *id, char *str, void *data)
 	return false;
 }
 
-void ShuttleFDOMFD::GenericIntInput(int *val, char *message)
+void ShuttleFDOMFD::GenericIntInput(int *val, char *message, int iMin, int iMax)
 {
 	void *data2;
 
 	tempData.iVal = val;
+	tempData.iMin1 = iMin;
+	tempData.iMax1 = iMax;
 	data2 = &tempData;
 
 	bool GenericIntInputBox(void *id, char *str, void *data);
@@ -4241,6 +4938,12 @@ bool GenericIntInputBox(void *id, char *str, void *data)
 
 	if (sscanf(str, "%d", &val) == 1)
 	{
+		if (arr->iMax1 > arr->iMin1) //By default this check is disabled
+		{
+			if (val < arr->iMin1) return false;
+			if (val > arr->iMax1) return false;
+		}
+
 		*arr->iVal = val;
 		return true;
 	}

@@ -120,7 +120,9 @@
     <ClCompile Include="InstrumentDefinitionTable.cpp" />
     <ClCompile Include="LWP.cpp" />
     <ClCompile Include="OrbitalManeuverProcessor.cpp" />
-    <ClCompile Include="PEG4.cpp" />
+    <ClCompile Include="PEG4A.cpp" />
+    <ClCompile Include="PEG4D.cpp" />
+    <ClCompile Include="PEG7.cpp" />
     <ClCompile Include="ShuttleFDOoapiModule.cpp" />
     <ClCompile Include="ShuttleFDOCore.cpp" />
     <ClCompile Include="ShuttleFDOMFD.cpp" />
@@ -133,10 +135,13 @@
     <ClInclude Include="CheckoutMonitor.h" />
     <ClInclude Include="DeorbitOpportunities.h" />
     <ClInclude Include="DMP.h" />
+    <ClInclude Include="fdoutils.h" />
     <ClInclude Include="InstrumentDefinitionTable.h" />
     <ClInclude Include="LWP.h" />
     <ClInclude Include="OrbitalManeuverProcessor.h" />
-    <ClInclude Include="PEG4.h" />
+    <ClInclude Include="PEG4A.h" />
+    <ClInclude Include="PEG4D.h" />
+    <ClInclude Include="PEG7.h" />
     <ClInclude Include="ShuttleFDOoapiModule.h" />
     <ClInclude Include="MFDButtonPage.hpp" />
     <ClInclude Include="ShuttleFDOCore.h" />

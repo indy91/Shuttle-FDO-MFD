@@ -512,6 +512,200 @@ namespace OrbMech
 		return _M(CL, SL, 0.0, -SL, CL, 0.0, 0.0, 0.0, 1.0);
 	}
 
+	MATRIX3 MM304AttitudeMatrix(VECTOR3 R, VECTOR3 V, double aoa, double beta, double bank)
+	{
+		// INPUTS
+		// R: Inertial position vector
+		// V: Inertial velocity vector
+		// aoa: Angle-of-attack, rad
+		// beta: sideslip angle, rad
+		// bank: bank angle, rad
+
+		MATRIX3 M_WB, M_WI, M_BI;
+		VECTOR3 V_R;
+
+		// Calculate wind to body matrix
+		M_WB = WindToBodyMatrix(aoa, beta);
+
+		// Calculate Earth-relative velocity vector
+		V_R = V - crossp(_V(0, 0, 1), R) * w_Earth;
+
+		// Calculate window to inertial matrix
+		M_WI = WindToInertialMatrix(R, V_R, bank);
+
+		// Calculate body to inertial matrix
+		M_BI = mul(M_WI, tmat(M_WB));
+
+		return M_BI;
+	}
+
+	MATRIX3 WindToBodyMatrix(double aoa, double beta)
+	{
+		MATRIX3 M_WB;
+		double CA, SA, CB, SB;
+
+		CA = cos(aoa);
+		SA = sin(aoa);
+		CB = cos(beta);
+		SB = sin(beta);
+
+		M_WB = _M(CA * CB, -CA * SB, -SA, SB, CB, 0.0, SA * CB, -SA * SB, CA);
+
+		return M_WB;
+	}
+
+	MATRIX3 WindToInertialMatrix(VECTOR3 R, VECTOR3 V_R, double bank)
+	{
+		MATRIX3 M_Bank;
+		VECTOR3 X_W, Y_W, Z_W;
+		double CP, SP;
+
+		X_W = unit(V_R);
+		Y_W = unit(crossp(V_R, R));
+		Z_W = unit(crossp(X_W, Y_W));
+
+		CP = cos(bank);
+		SP = sin(bank);
+
+		M_Bank = _M(1.0, 0.0, 0.0, 0.0, CP, -SP, 0.0, SP, CP);
+
+		return mul(_M(X_W.x, Y_W.x, Z_W.x, X_W.y, Y_W.y, Z_W.y, X_W.z, Y_W.z, Z_W.z), M_Bank);
+	}
+
+	VECTOR3 MatrixToPYRAngles(const MATRIX3& M_XXX_BY)
+	{
+		// INPUTS:
+		// M_XXX_BY: Matrix from X coordinate system to body
+		// OUTPUTS:
+		// Att: Attitude (output is RPY in Pitch, Yaw, Roll extraction sequence), radians
+
+		VECTOR3 Att;
+
+		Att.x = atan2(-M_XXX_BY.m32, M_XXX_BY.m22);
+		Att.y = atan2(-M_XXX_BY.m13, M_XXX_BY.m11);
+		Att.z = asin(M_XXX_BY.m12);
+
+		if (Att.x < 0.0) Att.x += PI2;
+		if (Att.y < 0.0) Att.y += PI2;
+		if (Att.z < 0.0) Att.z += PI2;
+
+		return Att;
+	}
+
+	VECTOR3 LVLHAttitude(const VECTOR3& R, const VECTOR3& V, const MATRIX3& M_BY_I)
+	{
+		MATRIX3 M_I_LVLH, M_B_LVLH;
+
+		M_I_LVLH = OrbMech::LVLH_Matrix(R, V);
+		M_B_LVLH = mul(M_I_LVLH, M_BY_I);
+		return OrbMech::MatrixToPYRAngles(OrbMech::tmat(M_B_LVLH));
+	}
+
+	MATRIX3 BurnAttitude(const VECTOR3& RORB, const VECTOR3& VORB, double TV_ROLL, const VECTOR3 &VEC_M50, const VECTOR3 &VEC_BOD)
+	{
+		// INPUTS
+		// RORB: Position vector
+		// VORB: Velocity vector
+		// TV_ROLL: Roll angle
+		// VEC_M50: Pointing direction in inertial coordinates
+		// VEC_BOD: Pointing direction in body coordinates
+		// OUTPUTS
+		// return value: inertial to body matrix
+
+		MATRIX3 MTP;
+		VECTOR3 ROLL_REF, YN, YT, vec_A, vec_B;
+		double CBETA;
+
+		const double CBETA_EPS = 9.998480e-01;
+
+		ROLL_REF = unit(RORB);
+
+		CBETA = dotp(ROLL_REF, VEC_M50);
+		if (abs(CBETA) > CBETA_EPS) ROLL_REF = -VORB * sign(CBETA);
+		
+		YN = unit(_V(VEC_BOD.z, 0.0, -VEC_BOD.x));
+		YT = unit(crossp(VEC_M50, ROLL_REF)) * sin(TV_ROLL) - crossp(VEC_M50, unit(crossp(VEC_M50, ROLL_REF))) * cos(TV_ROLL);
+		vec_A = crossp(VEC_BOD, YN);
+		vec_B = crossp(VEC_M50, YT);
+
+		MTP = _M(VEC_BOD.x, VEC_BOD.y, VEC_BOD.z, vec_A.x, vec_A.y, vec_A.z, -YN.x, -YN.y, -YN.z);
+		MTP = mul(OrbMech::tmat(MTP), _M(VEC_M50.x, VEC_M50.y, VEC_M50.z, vec_B.x, vec_B.y, vec_B.z, -YT.x, -YT.y, -YT.z));
+
+		return MTP;
+	}
+
+	void OMSTVC(VECTOR3 CG, bool parallel, double& P, double& LY, double& RY)
+	{
+		// INPUTS
+		// CG: CG location, inches
+		// parallel: false = through CG, true = if both OMS engines are used, have them parallel
+
+		const double PITCH_BIAS = 15.82 * RAD;
+		const double YAW_BIAS = 6.5 * RAD;
+
+		double A, B, C, D, R1;
+
+		A = 1518.0 - CG.x;
+		B = CG.y - 88.0;
+		C = 492.0 - CG.z;
+		D = CG.y + 88.0;
+		R1 = sqrt(A * A + C * C);
+
+		if (parallel == false)
+		{
+			P = PITCH_BIAS - atan2(C, A);
+			LY = -YAW_BIAS + atan2(D, R1);
+			RY = YAW_BIAS + atan2(B, R1);
+		}
+		else
+		{
+			P = PITCH_BIAS - atan2(C, A);
+			LY = -5.7 * RAD + atan2(CG.y, R1);
+			RY = 5.7 * RAD + atan2(CG.y, R1);
+		}
+	}
+
+	void ShuttleBodyBurnDirection(FDODefs::THRUSTERS thrusters, VECTOR3 CG, VECTOR3& u_A, double& P, double& LY, double& RY)
+	{
+		double p_T, y_T;
+
+		const double PITCH_BIAS = 15.82 * RAD;
+		const double YAW_BIAS = 6.5 * RAD;
+
+		if (thrusters == FDODefs::THRUSTERS::OBP)
+		{
+			// 2 OMS
+			OrbMech::OMSTVC(CG, true, P, LY, RY);
+
+			p_T = P - PITCH_BIAS;
+			y_T = 0.0;
+		}
+		else if (thrusters == FDODefs::THRUSTERS::OL || thrusters == FDODefs::THRUSTERS::OR)
+		{
+			// 1 OMS
+			OrbMech::OMSTVC(CG, false, P, LY, RY);
+
+			if (thrusters == FDODefs::THRUSTERS::OL)
+			{
+				p_T = P - PITCH_BIAS;
+				y_T = LY + YAW_BIAS;
+			}
+			else
+			{
+				p_T = P - PITCH_BIAS;
+				y_T = RY - YAW_BIAS;
+			}
+		}
+		else
+		{
+			// RCS
+			p_T = -10.0 * RAD;
+			y_T = 0.0;
+		}
+
+		u_A = _V(cos(y_T) * cos(p_T), sin(y_T), -cos(y_T) * sin(p_T));
+	}
+
 	void f_and_g(double x, double t, double ro, double a, double &f, double &g, double mu)	//calculates the Lagrange f and g coefficients
 	{
 		double z;
