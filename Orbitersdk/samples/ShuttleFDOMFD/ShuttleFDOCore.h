@@ -148,7 +148,8 @@ public:
 	void TransferDMPToDMT(int sol);
 
 	void SetLaunchDay();
-	void SetLaunchDay(int Y, int D, double EDT);
+	void SetLaunchDay(int Year, int Month, int Day, double EDT);
+	void SetLaunchDay(int Year, int DayOfYear, double EDT);
 	void SetLaunchTime(int H, int M, double S);
 	double GETfromGMT(double GMT) { return GMT - sescnst.GMTLO; }
 	double GMTfromGET(double GET) { return GET + sescnst.GMTLO; }

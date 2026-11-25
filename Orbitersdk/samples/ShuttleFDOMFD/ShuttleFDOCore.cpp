@@ -1422,23 +1422,31 @@ void ShuttleFDOCore::TransferDMPToDMT(int sol)
 
 void ShuttleFDOCore::SetLaunchDay()
 {
-	int Y, D, H, M;
-	double MJD, S;
+	int year, month, day, hour, minute;
+	double MJD, second;
 
 	MJD = oapiGetSimMJD();
 
-	OrbMech::mjd2ydoy(MJD, Y, D, H, M, S);
+	OrbMech::mjd2date(MJD, year, month, day, hour, minute, second);
 
-	SetLaunchDay(Y, D, 0.0);
+	SetLaunchDay(year, month, day, 0.0);
 }
 
-void ShuttleFDOCore::SetLaunchDay(int Y, int D, double EDT)
+void ShuttleFDOCore::SetLaunchDay(int Year, int Month, int Day, double EDT)
+{
+	// Calculate day-of-year
+	int DOY = OrbMech::dayofyear(Year, Month, Day);
+
+	SetLaunchDay(Year, DOY, EDT);
+}
+
+void ShuttleFDOCore::SetLaunchDay(int Year, int DayOfYear, double EDT)
 {
 	double stemp;
 	int Ytemp, htemp, mtemp;
-
+	
 	// Calculate base MJD
-	sescnst.GMTBASE = OrbMech::Date2MJD(Y, D, 0, 0, 0.0) + EDT / (24.0 * 3600.0);
+	sescnst.GMTBASE = OrbMech::Date2MJD(Year, DayOfYear, 0, 0, 0.0) + EDT / (24.0 * 3600.0);
 	// Calculate month and day of month
 	OrbMech::mjd2date(sescnst.GMTBASE, Ytemp, sescnst.Month, sescnst.Day, htemp, mtemp, stemp);
 
@@ -1451,8 +1459,8 @@ void ShuttleFDOCore::SetLaunchDay(int Y, int D, double EDT)
 	// TEG to J2000 ecliptic (right handed)
 	sescnst.M_TEG_TO_J2000 = OrbMech::MatrixRH_LH(M_EFTOECL_AT_EPOCH);
 
-	sescnst.Year = Y;
-	sescnst.DayOfYear = D;
+	sescnst.Year = Year;
+	sescnst.DayOfYear = DayOfYear;
 	sescnst.EDT = EDT;
 
 	ErrorCode = 0;

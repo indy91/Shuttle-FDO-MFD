@@ -206,7 +206,7 @@ public:
 	bool delete_OMPSecondary(unsigned sec);
 	bool insert_OMPManeuver(char *type, char *name);
 	void set_LaunchDay();
-	void set_LaunchDay(int YY, int DD, double EDT);
+	void set_LaunchDay(int YY, int MM, int DD, double EDT);
 	void set_LiftoffTime(int HH, int MM, double SS);
 	void WriteMCTLine(std::ofstream &file, OMP::ManeuverConstraints &constr);
 	void ReadMCTLine(const char *line);

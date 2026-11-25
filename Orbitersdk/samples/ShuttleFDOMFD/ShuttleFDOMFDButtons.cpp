@@ -230,34 +230,34 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 
 	static const MFDBUTTONMENU mnu6[] =
 	{
-		{ "Set chaser", 0, 'M' },
-		{ "Set target", 0, 'T' },
 		{ "Set liftoff day", 0, 'S' },
-		{ "Gravity option", 0, 'G' },
-		{ "Save to file", 0, 'A' },
-		{ "Load from file", 0, 'L' },
-
-		{ "", 0, ' ' },
-		{ "", 0, ' ' },
 		{ "Set launch time", 0, 'F' },
 		{ "Ephemeris DT", 0, 'D' },
+		{ "Gravity option", 0, 'G' },
+		{ "Set chaser", 0, 'M' },
+		{ "Set target", 0, 'T' },
+		
+		{ "Save to file", 0, 'A' },
+		{ "Load from file", 0, 'L' },
+		{ "", 0, ' ' },
+		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "Back to menu", 0, 'B' },
 	};
 
 	RegisterPage(mnu6, sizeof(mnu6) / sizeof(MFDBUTTONMENU));
 
-	RegisterFunction("CHA", OAPI_KEY_M, &ShuttleFDOMFD::set_shuttle);
-	RegisterFunction("TGT", OAPI_KEY_T, &ShuttleFDOMFD::set_target);
 	RegisterFunction("DLO", OAPI_KEY_S, &ShuttleFDOMFD::menuSetLaunchDay);
-	RegisterFunction("GRA", OAPI_KEY_G, &ShuttleFDOMFD::menuCycleGravityOption);
-	RegisterFunction("SAV", OAPI_KEY_A, &ShuttleFDOMFD::menuSaveState);
-	RegisterFunction("LOA", OAPI_KEY_L, &ShuttleFDOMFD::menuLoadState);
-
-	RegisterFunction("", OAPI_KEY_I, &ShuttleFDOMFD::menuVoid);
-	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("TLO", OAPI_KEY_F, &ShuttleFDOMFD::menuSetLaunchTime);
 	RegisterFunction("EDT", OAPI_KEY_D, &ShuttleFDOMFD::menuSetEphemerisDT);
+	RegisterFunction("GRA", OAPI_KEY_G, &ShuttleFDOMFD::menuCycleGravityOption);
+	RegisterFunction("CHA", OAPI_KEY_M, &ShuttleFDOMFD::set_shuttle);
+	RegisterFunction("TGT", OAPI_KEY_T, &ShuttleFDOMFD::set_target);
+
+	RegisterFunction("SAV", OAPI_KEY_A, &ShuttleFDOMFD::menuSaveState);
+	RegisterFunction("LOA", OAPI_KEY_L, &ShuttleFDOMFD::menuLoadState);
+	RegisterFunction("", OAPI_KEY_I, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetMainMenu);
 

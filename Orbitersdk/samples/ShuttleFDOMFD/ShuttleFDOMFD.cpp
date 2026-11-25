@@ -835,48 +835,51 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	}
 	else if (screen == 6)
 	{
-		skp->Text(14 * W / 32, 1 * H / 32, "Config", 6);
+		skp->SetTextAlign(oapi::Sketchpad::CENTER);
+		skp->Text(1 * W / 2, 1 * H / 32, "Config", 6);
+		skp->SetTextAlign(oapi::Sketchpad::LEFT);
 
-		skp->Text(1 * W / 16, 2 * H / 14, "Chaser:", 7);
-		skp->Text(1 * W / 16, 4 * H / 14, "Target:", 7);
-		skp->Text(1 * W / 16, 6 * H / 14, "Liftoff Time:", 13);
-		skp->Text(1 * W / 16, 7 * H / 14, "ET - UTC Constant:", 18);
-		skp->Text(1 * W / 16, 8 * H / 14, "Propagation:", 13);
-		skp->Text(1 * W / 16, 10 * H / 14, "Save to file", 12);
-		skp->Text(1 * W / 16, 12 * H / 14, "Load from file", 14);
+		sprintf(Buffer, "%04d:%02d:%02d", G->sescnst.Year, G->sescnst.Month, G->sescnst.Day);
+		skp->Text(1 * W / 16, 2 * H / 14, Buffer, strlen(Buffer));
+
+		sprintf(Buffer, "%02d:%02d:%06.3f", G->sescnst.Hours, G->sescnst.Minutes, G->sescnst.launchdateSec);
+		skp->Text(1 * W / 16, 4 * H / 14, Buffer, strlen(Buffer));
+
+		sprintf(Buffer, "%.3lf", G->sescnst.EDT);
+		skp->Text(1 * W / 16, 6 * H / 14, Buffer, strlen(Buffer));
+
+		if (G->useNonSphericalGravity)
+		{
+			skp->Text(1 * W / 16, 8 * H / 14, "Non-spherical Gravity", 21);
+		}
+		else
+		{
+			skp->Text(1 * W / 16, 8 * H / 14, "Spherical Gravity", 17);
+		}
 
 		if (G->chaserSVOption)
 		{
-			skp->Text(4 * W / 8, 2 * H / 14, "LWP Output", 10);
+			skp->Text(1 * W / 16, 10 * H / 14, "LWP Output", 10);
 		}
 		else
 		{
 			if (G->shuttle)
 			{
 				sprintf(Buffer, G->shuttle->GetName());
-				skp->Text(4 * W / 8, 2 * H / 14, Buffer, strlen(Buffer));
+				skp->Text(1 * W / 16, 10 * H / 14, Buffer, strlen(Buffer));
 			}
 		}
+
 		if (G->target)
 		{
 			sprintf(Buffer, G->target->GetName());
-			skp->Text(4 * W / 8, 4 * H / 14, Buffer, strlen(Buffer));
+			skp->Text(1 * W / 16, 12 * H / 14, Buffer, strlen(Buffer));
 		}
 
-		sprintf(Buffer, "%04d:%03d:%02d:%02d:%06.3f", G->sescnst.Year, G->sescnst.DayOfYear, G->sescnst.Hours, G->sescnst.Minutes, G->sescnst.launchdateSec);
-		skp->Text(4 * W / 8, 6 * H / 14, Buffer, strlen(Buffer));
+		skp->SetTextAlign(oapi::Sketchpad::RIGHT);
 
-		sprintf(Buffer, "%.3lf", G->sescnst.EDT);
-		skp->Text(4 * W / 8, 7 * H / 14, Buffer, strlen(Buffer));
-
-		if (G->useNonSphericalGravity)
-		{
-			skp->Text(4 * W / 8, 8 * H / 14, "Non-spherical Gravity", 21);
-		}
-		else
-		{
-			skp->Text(4 * W / 8, 8 * H / 14, "Spherical Gravity", 17);
-		}
+		skp->Text(15 * W / 16, 2 * H / 14, "Save to file", 12);
+		skp->Text(15 * W / 16, 4 * H / 14, "Load from file", 14);
 	}
 	else if (screen == 7)
 	{
@@ -3632,16 +3635,16 @@ bool ShuttleFDOMFD::insert_OMPManeuver(char *type, char *name)
 void ShuttleFDOMFD::menuSetLaunchDay()
 {
 	bool LaunchDayInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Set launch year and day-of-year (YYYY:DD) or leave blank for current day", LaunchDayInput, 0, 20, (void*)this);
+	oapiOpenInputBox("Set launch date (YYYY:MM:DD) or leave blank for current day", LaunchDayInput, 0, 20, (void*)this);
 }
 
 bool LaunchDayInput(void *id, char *str, void *data)
 {
-	int yy, dd;
+	int yy, mm, dd;
 
-	if (sscanf_s(str, "%d:%d", &yy, &dd) == 2)
+	if (sscanf_s(str, "%d:%d:%d", &yy, &mm, &dd) == 3)
 	{
-		((ShuttleFDOMFD*)data)->set_LaunchDay(yy, dd, 0.0);
+		((ShuttleFDOMFD*)data)->set_LaunchDay(yy, mm, dd, 0.0);
 		return true;
 	}
 	else if (sscanf_s(str, "") == 0)
@@ -3657,9 +3660,9 @@ void ShuttleFDOMFD::set_LaunchDay()
 	G->SetLaunchDay();
 }
 
-void ShuttleFDOMFD::set_LaunchDay(int YY, int DD, double EDT)
+void ShuttleFDOMFD::set_LaunchDay(int YY, int MM, int DD, double EDT)
 {
-	G->SetLaunchDay(YY, DD, EDT);
+	G->SetLaunchDay(YY, MM, DD, EDT);
 }
 
 void ShuttleFDOMFD::menuSetEphemerisDT()
@@ -3694,7 +3697,7 @@ bool ShuttleFDOMFD::set_EphemerisDT(char* str)
 		return false;
 	}
 
-	set_LaunchDay(G->sescnst.Year, G->sescnst.DayOfYear, EDT);
+	set_LaunchDay(G->sescnst.Year, G->sescnst.Month, G->sescnst.Day, EDT);
 	return true;
 }
 
