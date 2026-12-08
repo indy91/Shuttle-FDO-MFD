@@ -22,14 +22,13 @@
 
 #include "Orbitersdk.h"
 
-class ShuttleFDOoapiModule : public oapi::Module {
+class ShuttleFDOoapiModule : public oapi::Module
+{
 public:
 	ShuttleFDOoapiModule(HINSTANCE hDLL);
-	~ShuttleFDOoapiModule();
+	virtual ~ShuttleFDOoapiModule();
 	void clbkSimulationStart(RenderMode mode);
 	void clbkSimulationEnd();
-	void clbkPreStep(double simt, double simdt, double mjd);
-	void clbkPostStep(double simt, double simdt, double mjd);
 	void clbkDeleteVessel(OBJHANDLE hVessel);
 	static int MsgProc(UINT msg, UINT mfd, WPARAM wparam, LPARAM lparam);
 

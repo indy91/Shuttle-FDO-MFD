@@ -32,6 +32,7 @@
 //
 
 extern ShuttleFDOoapiModule *g_coreMod;
+extern ShuttleFDO_GCore* g_SC;
 extern ShuttleFDOCore *GCoreData[32];
 extern OBJHANDLE GCoreVessel[32];
 extern int nGutsUsed;
@@ -44,6 +45,9 @@ extern int g_MFDmode;
 //
 
 DLLCLBK void InitModule(HINSTANCE hDLL) {          // Called by Orbiter when module selected in the Launchpad
+	g_coreMod = new ShuttleFDOoapiModule(hDLL);
+	oapiRegisterModule(g_coreMod);
+
 	static char *name = "Shuttle FDO MFD";   // MFD mode name
 	MFDMODESPECEX spec;
 	spec.name = name;
@@ -53,12 +57,13 @@ DLLCLBK void InitModule(HINSTANCE hDLL) {          // Called by Orbiter when mod
 
 	// Register the new MFD mode with Orbiter
 	g_MFDmode = oapiRegisterMFDMode(spec);
-	oapiRegisterModule(g_coreMod);                    // Register this whole module with Orbiter
+	
 	nGutsUsed = 0;
 }
 
 DLLCLBK void ExitModule(HINSTANCE hDLL) {          // Called by Orbiter when module deselected in the Launchpad
-	oapiUnregisterMFDMode(g_MFDmode);                // Unregister use as an MFD. Note - don't kill the g_coreMod module (Orbiter does this)
+	oapiUnregisterMFDMode(g_MFDmode);
+	delete g_coreMod;
 	g_coreMod = NULL;
 	nGutsUsed = 0;
 }
@@ -71,10 +76,20 @@ int ShuttleFDOoapiModule::MsgProc(UINT msg, UINT mfd, WPARAM wparam, LPARAM lpar
 	return 0;
 }
 
-ShuttleFDOoapiModule::ShuttleFDOoapiModule(HINSTANCE hDLL) : oapi::Module(hDLL) {}
-ShuttleFDOoapiModule::~ShuttleFDOoapiModule() {}
+ShuttleFDOoapiModule::ShuttleFDOoapiModule(HINSTANCE hDLL) : oapi::Module(hDLL)
+{
 
-void ShuttleFDOoapiModule::clbkSimulationStart(RenderMode mode) {}
+}
+
+ShuttleFDOoapiModule::~ShuttleFDOoapiModule()
+{
+
+}
+
+void ShuttleFDOoapiModule::clbkSimulationStart(RenderMode mode)
+{
+
+}
 
 void ShuttleFDOoapiModule::clbkSimulationEnd() {                                      // When we exit sim back to Launchpad, make sure we tidy things up properly
 	for (int i = 0;i < nGutsUsed;i++) {
@@ -82,16 +97,13 @@ void ShuttleFDOoapiModule::clbkSimulationEnd() {                                
 		GCoreVessel[i] = NULL;
 	}
 	nGutsUsed = 0;
-	return;
-}
-void ShuttleFDOoapiModule::clbkPreStep(double simt, double simdt, double mjd) {      // Called on each iteration of the calc engine (more often than the MFD Update
-	for (int i = 0;i < nGutsUsed;i++) {
-		//if (GCoreData[i]->isInit)GCoreData[i]->MinorCycle(simt, simdt);
-	}
-	return;
-}
 
-void ShuttleFDOoapiModule::clbkPostStep(double simt, double simdt, double mjd) {}
+	if (g_SC)
+	{
+		delete g_SC;
+		g_SC = NULL;
+	}
+}
 
 void ShuttleFDOoapiModule::clbkDeleteVessel(OBJHANDLE hVessel) {                     // Tidy up when a vessel is deleted (stops clbkPreStep calling a dead vessel)
 	for (int i = 0;i < nGutsUsed;i++) {
@@ -105,4 +117,19 @@ void ShuttleFDOoapiModule::clbkDeleteVessel(OBJHANDLE hVessel) {                
 			break;
 		}
 	}
+}
+
+DLLCLBK void opcSaveState(FILEHANDLE scn)
+{
+	if (g_SC) g_SC->SaveState(scn);
+}
+
+DLLCLBK void opcLoadState(FILEHANDLE scn)
+{
+	if (!g_SC)
+	{
+		g_SC = new ShuttleFDO_GCore();
+	}
+
+	g_SC->LoadState(scn);
 }

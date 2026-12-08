@@ -62,16 +62,16 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 	{
 		{ "Scroll up", 0, 'G' },
 		{ "Scroll down", 0, 'H' },
-		{ "Add Maneuver", 0, 'A' },
-		{ "Add Threshold", 0, 'T' },
-		{ "Add Secondary", 0, 'S' },
+		{ "Left", 0, 'A' },
+		{ "Right", 0, 'T' },
+		{ "Edit", 0, 'S' },
 		{ "Delete maneuver", 0, 'D' },
 
 		{ "Calculate plan", 0, 'C' },
-		{ "Modify maneuver", 0, 'M' },
-		{ "Delete secondary", 0, 'E' },
-		{ "Insert maneuver", 0, 'I' },
-		{ "Modify secondary", 0, 'F' },
+		{ "Verify plan", 0, 'M' },
+		{ "Load MCT", 0, 'E' },
+		{ "Save MCT", 0, 'I' },
+		{ "", 0, ' ' },
 		{ "Back to menu", 0, 'B' },
 	};
 
@@ -79,16 +79,16 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 
 	RegisterFunction("UP", OAPI_KEY_G, &ShuttleFDOMFD::menuScrollMCTUp);
 	RegisterFunction("DN", OAPI_KEY_H, &ShuttleFDOMFD::menuScrollMCTDown);
-	RegisterFunction("ADD", OAPI_KEY_A, &ShuttleFDOMFD::menuAddOMPManeuver);
-	RegisterFunction("THR", OAPI_KEY_T, &ShuttleFDOMFD::menuAddOMPThreshold);
-	RegisterFunction("SEC", OAPI_KEY_S, &ShuttleFDOMFD::menuAddOMPSecondary);
-	RegisterFunction("DEL", OAPI_KEY_D, &ShuttleFDOMFD::menuDeleteOMPManeuver);
+	RegisterFunction("<<", OAPI_KEY_A, &ShuttleFDOMFD::menuScrollMCTLeft);
+	RegisterFunction(">>", OAPI_KEY_T, &ShuttleFDOMFD::menuScrollMCTRight);
+	RegisterFunction("EDI", OAPI_KEY_S, &ShuttleFDOMFD::menuMCTEdit);
+	RegisterFunction("DEL", OAPI_KEY_D, &ShuttleFDOMFD::menuMCTDelete);
 
 	RegisterFunction("CLC", OAPI_KEY_C, &ShuttleFDOMFD::menuCalculateOMPPlan);
-	RegisterFunction("MOD", OAPI_KEY_M, &ShuttleFDOMFD::menuModifyOMPManeuver);
-	RegisterFunction("DES", OAPI_KEY_E, &ShuttleFDOMFD::menuDeleteOMPSecondary);
-	RegisterFunction("INS", OAPI_KEY_I, &ShuttleFDOMFD::menuInsertOMPManeuver);
-	RegisterFunction("MOS", OAPI_KEY_F, &ShuttleFDOMFD::menuModifySecondary);
+	RegisterFunction("VER", OAPI_KEY_M, &ShuttleFDOMFD::menuMCTVerify);
+	RegisterFunction("LOA", OAPI_KEY_E, &ShuttleFDOMFD::menuMCTLoad);
+	RegisterFunction("SAV", OAPI_KEY_I, &ShuttleFDOMFD::menuMCTSave);
+	RegisterFunction("INS", OAPI_KEY_F, &ShuttleFDOMFD::menuMCTInsert);
 	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetOMPMenuPage);
 
 
@@ -239,7 +239,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 		
 		{ "Save to file", 0, 'A' },
 		{ "Load from file", 0, 'L' },
-		{ "", 0, ' ' },
+		{ "Save to scenario", 0, 'I' },
 		{ "", 0, ' ' },
 		{ "", 0, ' ' },
 		{ "Back to menu", 0, 'B' },
@@ -256,7 +256,7 @@ ShuttleFDOMFDButtons::ShuttleFDOMFDButtons()
 
 	RegisterFunction("SAV", OAPI_KEY_A, &ShuttleFDOMFD::menuSaveState);
 	RegisterFunction("LOA", OAPI_KEY_L, &ShuttleFDOMFD::menuLoadState);
-	RegisterFunction("", OAPI_KEY_I, &ShuttleFDOMFD::menuVoid);
+	RegisterFunction("PER", OAPI_KEY_I, &ShuttleFDOMFD::menuCyclePersistantSaving);
 	RegisterFunction("", OAPI_KEY_C, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("", OAPI_KEY_H, &ShuttleFDOMFD::menuVoid);
 	RegisterFunction("BCK", OAPI_KEY_B, &ShuttleFDOMFD::menuSetMainMenu);

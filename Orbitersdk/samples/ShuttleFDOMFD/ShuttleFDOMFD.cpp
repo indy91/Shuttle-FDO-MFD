@@ -45,6 +45,7 @@
 
 ShuttleFDOoapiModule *g_coreMod;
 int g_MFDmode; // identifier for new MFD mode
+ShuttleFDO_GCore* g_SC = NULL;
 ShuttleFDOCore *GCoreData[32];
 OBJHANDLE GCoreVessel[32];
 int nGutsUsed;
@@ -74,9 +75,11 @@ ShuttleFDOMFD::ShuttleFDOMFD(DWORD w, DWORD h, VESSEL *v, UINT im)
 	subscreen = 0;
 	marker = 0;
 	markermax = 0;
+	CW = 0;
+	CH = 0;
+	WOFF = 0;
+	HOFF = 0;
 	MTTFlag = false;
-	MCTSelectedManeuver = 0;
-	MCTScroll = 0;
 	METScroll = 0;
 	LSTScroll = 0;
 	DeorbSummScroll = 0;
@@ -88,6 +91,13 @@ ShuttleFDOMFD::ShuttleFDOMFD(DWORD w, DWORD h, VESSEL *v, UINT im)
 	xmax = 0;
 	ymax = 0;
 	sprintf(Buffer, "");
+
+	if (!g_SC)
+	{
+		g_SC = new ShuttleFDO_GCore();
+	}
+	GC = g_SC;
+
 	bool found = false;
 	for (int i = 0; i < nGutsUsed; i++) {
 		if (i == 32) {
@@ -102,7 +112,7 @@ ShuttleFDOMFD::ShuttleFDOMFD(DWORD w, DWORD h, VESSEL *v, UINT im)
 	}
 	if (!found)
 	{
-		GCoreData[nGutsUsed] = new ShuttleFDOCore(v);
+		GCoreData[nGutsUsed] = new ShuttleFDOCore(v, GC);
 		G = GCoreData[nGutsUsed];
 		GCoreVessel[nGutsUsed] = v;
 		nGutsUsed++;
@@ -134,8 +144,6 @@ void ShuttleFDOMFD::SaveState()
 	temp.subscreenmax = subscreenmax;
 	temp.marker = marker;
 	temp.markermax = markermax;
-	temp.MCTSelectedManeuver = MCTSelectedManeuver;
-	temp.MCTScroll = MCTScroll;
 	temp.METScroll = METScroll;
 
 	bool found = false;
@@ -172,8 +180,6 @@ void ShuttleFDOMFD::LoadState()
 			subscreenmax = g_MFDData[i].subscreenmax;
 			marker = g_MFDData[i].marker;
 			markermax = g_MFDData[i].markermax;
-			MCTSelectedManeuver = g_MFDData[i].MCTSelectedManeuver;
-			MCTScroll = g_MFDData[i].MCTScroll;
 			METScroll = g_MFDData[i].METScroll;
 		}
 	}
@@ -230,13 +236,15 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	skp->SetTextColor(GetDefaultColour(2)); //White
 	skp->SetFont(font);
 	GetCharSize(skp, CW, CH);
+	WOFF = HOFF = 0;
+
 	//skp->SetTextAlign (oapi::Sketchpad::CENTER, oapi::Sketchpad::BASELINE);
 	//skp->SetTextColor (0x00FFFF);
 
 	// Add MFD display routines here.
 	// Use the device context (hDC) for Windows GDI paint functions.
 
-	switch (G->ErrorCode)
+	switch (GC->ErrorCode)
 	{
 	case 1:
 		skp->Text(3 * W / 16, 13 * H / 14, "Launch day not initialized!", 27);
@@ -254,92 +262,7 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	}
 	else if (screen == 1)
 	{
-		unsigned ii;
-
-		skp->SetFont(font2);
-		skp->SetTextAlign(oapi::Sketchpad::LEFT);
-		skp->SetPen(pen1);
-
-		xmax = 80;
-		y = 3;
-		ymax = 38;
-
-		sprintf_s(Buffer, "MANEUVER CONSTRAINTS TABLE %s", G->MCT.Header.Name.c_str());
-		Text(skp, 25 * W / xmax, y * H / ymax, Buffer);
-		y += 2;
-		sprintf_s(Buffer, "MNVRS: %2d / 40", G->MCT.Table.size());
-		skp->Text(63 * W / xmax, y * H / ymax, Buffer, strlen(Buffer));
-		y++;
-		skp->Line(1 * W / 160, ((2 * y + 1) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 1) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 5) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 5) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 13) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 13) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 21) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 21) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 29) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 29) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 37) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 37) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 45) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 45) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 53) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 53) * H) / (ymax * 2));
-		skp->Line(1 * W / 160, ((2 * y + 61) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 61) * H) / (ymax * 2));
-
-		skp->Line(1 * W / 160, ((2 * y + 1) * H) / (ymax * 2), 1 * W / 160, ((2 * y + 61) * H) / (ymax * 2));
-		skp->Line(29 * W / 160, ((2 * y + 1) * H) / (ymax * 2), 29 * W / 160, ((2 * y + 61) * H) / (ymax * 2));
-		skp->Line(67 * W / 160, ((2 * y + 1) * H) / (ymax * 2), 67 * W / 160, ((2 * y + 61) * H) / (ymax * 2));
-		skp->Line(159 * W / 160, ((2 * y + 1) * H) / (ymax * 2), 159 * W / 160, ((2 * y + 61) * H) / (ymax * 2));
-		y++;
-		Text(skp, 3 * W / xmax, y * H / ymax, "MANEUVER");
-		Text(skp, 19 * W / xmax, y * H / ymax, "THRESHOLD");
-		Text(skp, 50 * W / xmax, y * H / ymax, "SECONDARIES");
-		y += 2;
-		for (unsigned i = MCTScroll;i < G->MCT.Table.size();i++)
-		{
-			ii = i - MCTScroll;
-			//MANEUVER
-			if (i == MCTSelectedManeuver) skp->SetTextColor(GetDefaultColour(1));
-			else skp->SetTextColor(GetDefaultColour(2));
-
-			sprintf_s(Buffer, "%2d", i + 1);
-			skp->Text(2 * W / xmax, (ii * 4 + y) * H / ymax, Buffer, strlen(Buffer));
-
-			Text(skp, 5 * W / xmax, (ii * 4 + y) * H / ymax, OMP::GetOPMManeuverType(G->MCT.Table[i].type));
-
-			sprintf_s(Buffer, 100, G->MCT.Table[i].name.c_str());
-			skp->Text(2 * W / xmax, (ii * 4 + y + 1) * H / ymax, Buffer, strlen(Buffer));
-			skp->SetTextColor(GetDefaultColour(2));
-			//THRESHOLD
-			Text(skp, 22 * W / xmax, (ii * 4 + y) * H / ymax, OMP::GetOPMManeuverThreshold(G->MCT.Table[i].threshold));
-
-			skp->SetTextAlign(oapi::Sketchpad::CENTER);
-
-			GetOPMManeuverThresholdTime(Buffer, G->MCT.Table[i].threshold, G->MCT.Table[i].thresh_num);
-			skp->Text(23 * W / xmax, (ii * 4 + y + 1) * H / ymax, Buffer, strlen(Buffer));
-
-			skp->SetTextAlign(oapi::Sketchpad::LEFT);
-
-			//SECONDARIES
-
-			int k, l;
-
-			for (unsigned j = 0;j < G->MCT.Table[i].secondaries.size();j++)
-			{
-				k = (j % 3);
-				l = j / 3;
-
-				GetOPMManeuverSecondary(Buffer, G->MCT.Table[i].secondaries[j].type, G->MCT.Table[i].secondaries[j].value);
-				skp->Text((35 + k * 15) * W / xmax, (ii * 4 + y + l) * H / ymax, Buffer, strlen(Buffer));
-			}
-
-			//Limit number of maneuvers shown
-			if (i >= (FDOMFD_MCT_MAX_MANEUVERS - 1) + MCTScroll) break;
-		}
-
-		if (G->subThreadStatus)
-		{
-			sprintf_s(Buffer, "Iterating...");
-		}
-		else
-		{
-			sprintf_s(Buffer, G->OMPErrorMessage.c_str());
-		}
-		skp->Text(2 * W / 32, 31 * H / 32, Buffer, strlen(Buffer));
+		PrintManeuverConstraintsTable(skp);
 	}
 	else if (screen == 2)
 	{
@@ -358,10 +281,13 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 
 		sprintf_s(Buffer, "MANEUVER EVALUATION TABLE %s", G->ManeuverEvaluationTable.Name.c_str());
 		Text(skp, 21 * W / xmax, y* H / ymax, Buffer);
-		y += 2;
+		y++;
+		sprintf_s(Buffer, "COMMENT: %s", G->ManeuverEvaluationTable.Comment.c_str());
+		Text(skp, 21 * W / xmax, y * H / ymax, Buffer);
+		y++;
 		sprintf_s(Buffer, "GMTR :");
 		Text(skp, 21 * W / xmax, y* H / ymax, Buffer);
-		sprintf_s(Buffer, "%04d:%03d:%02d:%02d:%06.3lf", G->sescnst.Year, G->sescnst.DayOfYear, G->sescnst.Hours, G->sescnst.Minutes, G->sescnst.launchdateSec);
+		sprintf_s(Buffer, "%04d:%03d:%02d:%02d:%06.3lf", GC->sescnst.Year, GC->sescnst.DayOfYear, GC->sescnst.Hours, GC->sescnst.Minutes, GC->sescnst.launchdateSec);
 		Text(skp, 28 * W / xmax, y* H / ymax, Buffer);
 		y++;
 		Text(skp, 2 * W / xmax, y* H / ymax, "Chaser");
@@ -511,9 +437,9 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	{
 		double mm, ss;
 
-		if (G->target)
+		if (GC->target)
 		{
-			sprintf(Buffer, G->target->GetName());
+			sprintf(Buffer, GC->target->GetName());
 			skp->Text(1 * W / 8, 2 * H / 14, Buffer, strlen(Buffer));
 		}
 
@@ -839,16 +765,16 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 		skp->Text(1 * W / 2, 1 * H / 32, "Config", 6);
 		skp->SetTextAlign(oapi::Sketchpad::LEFT);
 
-		sprintf(Buffer, "%04d:%02d:%02d", G->sescnst.Year, G->sescnst.Month, G->sescnst.Day);
+		sprintf(Buffer, "%04d:%02d:%02d", GC->sescnst.Year, GC->sescnst.Month, GC->sescnst.Day);
 		skp->Text(1 * W / 16, 2 * H / 14, Buffer, strlen(Buffer));
 
-		sprintf(Buffer, "%02d:%02d:%06.3f", G->sescnst.Hours, G->sescnst.Minutes, G->sescnst.launchdateSec);
+		sprintf(Buffer, "%02d:%02d:%06.3f", GC->sescnst.Hours, GC->sescnst.Minutes, GC->sescnst.launchdateSec);
 		skp->Text(1 * W / 16, 4 * H / 14, Buffer, strlen(Buffer));
 
-		sprintf(Buffer, "%.3lf", G->sescnst.EDT);
+		sprintf(Buffer, "%.3lf", GC->sescnst.EDT);
 		skp->Text(1 * W / 16, 6 * H / 14, Buffer, strlen(Buffer));
 
-		if (G->useNonSphericalGravity)
+		if (GC->useNonSphericalGravity)
 		{
 			skp->Text(1 * W / 16, 8 * H / 14, "Non-spherical Gravity", 21);
 		}
@@ -863,16 +789,16 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 		}
 		else
 		{
-			if (G->shuttle)
+			if (GC->shuttle)
 			{
-				sprintf(Buffer, G->shuttle->GetName());
+				sprintf(Buffer, GC->shuttle->GetName());
 				skp->Text(1 * W / 16, 10 * H / 14, Buffer, strlen(Buffer));
 			}
 		}
 
-		if (G->target)
+		if (GC->target)
 		{
-			sprintf(Buffer, G->target->GetName());
+			sprintf(Buffer, GC->target->GetName());
 			skp->Text(1 * W / 16, 12 * H / 14, Buffer, strlen(Buffer));
 		}
 
@@ -880,6 +806,15 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 
 		skp->Text(15 * W / 16, 2 * H / 14, "Save to file", 12);
 		skp->Text(15 * W / 16, 4 * H / 14, "Load from file", 14);
+
+		if (GC->Persistant)
+		{
+			skp->Text(15 * W / 16, 6 * H / 14, "Scenario Saving - On", 20);
+		}
+		else
+		{
+			skp->Text(15 * W / 16, 6 * H / 14, "Scenario Saving - Off", 21);
+		}
 	}
 	else if (screen == 7)
 	{
@@ -1609,12 +1544,18 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	}
 	else if (screen == 14)
 	{
+		skp->SetTextAlign(oapi::Sketchpad::CENTER);
+		skp->Text(1 * W / 2, 1 * H / 28, "Orbital Maneuver Processor", 27);
+		skp->SetTextAlign(oapi::Sketchpad::LEFT);
 		skp->Text(1 * W / 16, 2 * H / 14, "Maneuver Constraints Table", 27);
 		skp->Text(1 * W / 16, 4 * H / 14, "Maneuver Evaluation Table", 25);
 		skp->Text(1 * W / 16, 6 * H / 14, "Maneuver Transfer Table", 23);
 	}
 	else if (screen == 15)
 	{
+		skp->SetTextAlign(oapi::Sketchpad::CENTER);
+		skp->Text(1 * W / 2, 1 * H / 28, "Displays", 8);
+		skp->SetTextAlign(oapi::Sketchpad::LEFT);
 		skp->Text(1 * W / 16, 2 * H / 14, "Supersighter Display", 20);
 		skp->Text(1 * W / 16, 4 * H / 14, "Instrument Definition Table", 27);
 		skp->Text(1 * W / 16, 6 * H / 14, "Ground Targets", 14);
@@ -1659,9 +1600,9 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 			Text(skp, x + dx, xmax, y, ymax, G->SSInputs.OUTMAT);
 			y++;
 			Text(skp, x, xmax, y, ymax, "Ephemeris ID:");
-			if (G->shuttle)
+			if (GC->shuttle)
 			{
-				sprintf_s(Buffer, G->shuttle->GetName());
+				sprintf_s(Buffer, GC->shuttle->GetName());
 			}
 			else
 			{
@@ -2145,7 +2086,8 @@ bool ShuttleFDOMFD::Update(oapi::Sketchpad *skp)
 	{
 		skp->SetFont(font4);
 		GetCharSize(skp, CW, CH);
-		//skp->SetTextColor(COLOR_CYAN);
+		CenterWidth(62);
+		skp->SetTextColor(COLOR_CYAN);
 
 		Text2(skp, 20, 1, "CHECKOUT MONITOR");
 		Text2(skp, 1, 4, "GMT");
@@ -2844,37 +2786,37 @@ void ShuttleFDOMFD::menuCycleMarkerDown()
 	}
 }
 
-void ShuttleFDOMFD::Text(oapi::Sketchpad* skp, int x, int y, std::string val)
+void ShuttleFDOMFD::Text(oapi::Sketchpad* skp, int x, int y, const std::string &val)
 {
 	skp->Text(x, y, val.c_str(), val.size());
 }
 
-void ShuttleFDOMFD::Text(oapi::Sketchpad* skp, int x, int xmax, int y, int ymax, std::string val)
+void ShuttleFDOMFD::Text(oapi::Sketchpad* skp, int x, int xmax, int y, int ymax, const std::string& val)
 {
 	Text(skp, x * W / xmax, y * H / ymax, val);
 }
 
-void ShuttleFDOMFD::Text2(oapi::Sketchpad* skp, int x, int y, std::string val)
+void ShuttleFDOMFD::Text2(oapi::Sketchpad* skp, int x, int y, const std::string& val)
 {
 	// Format in terms of character width/height
-	Text(skp, CW * x, CH * y, val);
+	Text(skp, CW * x + WOFF, CH * y + HOFF, val);
 }
 
 void ShuttleFDOMFD::Text_Double(oapi::Sketchpad* skp, int x, int y, const char* format, double val)
 {
 	sprintf(Buffer, format, val);
-	Text(skp, CW * x, CH * y, Buffer);
+	Text(skp, CW * x + WOFF, CH * y + HOFF, Buffer);
 }
 
 void ShuttleFDOMFD::Text_Int(oapi::Sketchpad* skp, int x, int y, const char* format, int val)
 {
 	sprintf(Buffer, format, val);
-	Text(skp, CW * x, CH * y, Buffer);
+	Text(skp, CW * x + WOFF, CH * y + HOFF, Buffer);
 }
 
 void ShuttleFDOMFD::Line2(oapi::Sketchpad* skp, int x0, int y0, int x1, int y1)
 {
-	skp->Line((CW * (2 * x0 + 1)) / 2 , (CH * (2 * y0 + 1)) / 2 , (CW * (2 * x1 + 1)) / 2 , (CH * (2 * y1 + 1)) / 2);
+	skp->Line((CW * (2 * x0 + 1)) / 2 + WOFF, (CH * (2 * y0 + 1)) / 2 + HOFF, (CW * (2 * x1 + 1)) / 2 + WOFF, (CH * (2 * y1 + 1)) / 2 + HOFF);
 }
 
 int Line3Pos(double a, int b)
@@ -2884,7 +2826,7 @@ int Line3Pos(double a, int b)
 
 void ShuttleFDOMFD::Line3(oapi::Sketchpad* skp, double x0, double y0, double x1, double y1)
 {
-	skp->Line(Line3Pos(x0, CW), Line3Pos(y0, CH), Line3Pos(x1, CW), Line3Pos(y1, CH));
+	skp->Line(Line3Pos(x0, CW) + WOFF, Line3Pos(y0, CH) + HOFF, Line3Pos(x1, CW) + WOFF, Line3Pos(y1, CH) + HOFF);
 }
 
 void ShuttleFDOMFD::MET2String(char *buf, double MET)
@@ -2926,33 +2868,33 @@ void ShuttleFDOMFD::GMT2String(char *buf, double GMT)
 {
 	// Format: DDD:HH:MM:SS.SSS
 	GMT = round(GMT*1000.0) / 1000.0;
-	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%06.3f", floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
+	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%06.3f", floor(GMT / 86400.0) + (double)GC->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
 }
 
 void ShuttleFDOMFD::GMT2String2(char *buf, double GMT)
 {
 	//Format: DDD:HH:MM
 	GMT = round(GMT*1000.0) / 1000.0;
-	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f", floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0));
+	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f", floor(GMT / 86400.0) + (double)GC->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0));
 }
 
 void ShuttleFDOMFD::LWPGMT2String(char *buf, double GMT)
 {
 	// Format: DDD:HH:MM:SS.S
 	GMT = round(GMT*1000.0) / 1000.0;
-	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%04.1f", floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
+	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%04.1f", floor(GMT / 86400.0) + (double)GC->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
 }
 
 void ShuttleFDOMFD::LTPGMT2String(char *buf, double GMT)
 {
-	sprintf_s(buf, 100, "%d:%03.0f:%02.0f:%02.0f:%06.3f", G->sescnst.Year, floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
+	sprintf_s(buf, 100, "%d:%03.0f:%02.0f:%02.0f:%06.3f", GC->sescnst.Year, floor(GMT / 86400.0) + (double)GC->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
 }
 
 void ShuttleFDOMFD::GMT2String_DDDHHMMSS(char* buf, double GMT)
 {
 	// Format: DDD:HH:MM:SS
 	GMT = round(GMT);
-	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%02.0f", floor(GMT / 86400.0) + (double)G->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
+	sprintf_s(buf, 100, "%03.0f:%02.0f:%02.0f:%02.0f", floor(GMT / 86400.0) + (double)GC->sescnst.DayOfYear, floor(fmod(GMT, 86400.0) / 3600.0), floor(fmod(GMT, 3600.0) / 60.0), fmod(GMT, 60.0));
 }
 
 void ShuttleFDOMFD::TimeString_MMSS(char* buf, double dt)
@@ -2993,224 +2935,6 @@ void ShuttleFDOMFD::SS2MMSS(double val, double &mm, double &ss)
 	mm = floor(abs(val) / 60.0);
 	if (val < 0) mm = -mm;
 	ss = fmod(abs(val), 60.0);
-}
-
-void ShuttleFDOMFD::menuAddOMPManeuver()
-{
-	bool AddOMPManeuverInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Add Maneuver (format: type name)", AddOMPManeuverInput, 0, 20, (void*)this);
-}
-
-bool AddOMPManeuverInput(void *id, char *str, void *data)
-{
-	char type[11], name[11];
-
-	if (sscanf_s(str, "%s %s", type, 11, name, 11) == 2)
-	{
-		return ((ShuttleFDOMFD*)data)->add_OMPManeuver(type, name, 0);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::add_OMPManeuver(char *type, char *name, unsigned ins)
-{
-	return G->AddManeuver(type, name, ins);
-}
-
-void ShuttleFDOMFD::menuModifySecondary()
-{
-	if (G->MCT.Table.size() == 0U) return;
-
-	bool ModifyOMPSecondaryInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Modify Secondary (format: Sec Type Value)", ModifyOMPSecondaryInput, 0, 20, (void*)this);
-}
-
-bool ModifyOMPSecondaryInput(void *id, char *str, void *data)
-{
-	unsigned sec;
-	char type[32];
-	double val;
-
-	if (sscanf_s(str, "%d %s %lf", &sec, type, 32, &val) == 3)
-	{
-		return ((ShuttleFDOMFD*)data)->modify_OMPManeuverSecondary(sec, type, val);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::modify_OMPManeuverSecondary(unsigned sec, char * str, double val)
-{
-	unsigned man = MCTSelectedManeuver + 1;
-	if (man <= G->MCT.Table.size() && man >= 1)
-	{
-		if (sec <= G->MCT.Table[man - 1].secondaries.size() && sec >= 1)
-		{
-			OMP::OMPDefs::SECONDARIES type = OMP::GetSecondaryType(str);
-			if (type == OMP::OMPDefs::NOSEC) return false;
-
-			G->MCT.Table[man - 1].secondaries[sec - 1].type = type;
-			G->MCT.Table[man - 1].secondaries[sec - 1].value = val;
-			return true;
-		}
-	}
-	return false;
-}
-
-
-void ShuttleFDOMFD::menuModifyOMPManeuver()
-{
-	if (G->MCT.Table.size() == 0U) return;
-
-	char Buff1[64], Buff2[64];
-
-	sprintf_s(Buff1, 64, OMP::GetOPMManeuverType(G->MCT.Table[MCTSelectedManeuver].type).c_str());
-	sprintf_s(Buff2, 64, G->MCT.Table[MCTSelectedManeuver].name.c_str());
-	sprintf_s(Buffer, "%s %s", Buff1, Buff2);
-
-	bool ModifyOMPManeuverInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Modify Maneuver (format: type name)", ModifyOMPManeuverInput, Buffer, 20, (void*)this);
-}
-
-bool ModifyOMPManeuverInput(void *id, char *str, void *data)
-{
-	char type[32], name[32];
-
-	if (sscanf_s(str, "%s %s", type, 32, name, 32) == 2)
-	{
-		return ((ShuttleFDOMFD*)data)->modify_OMPManeuver(type, name);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::modify_OMPManeuver(char *type, char *name)
-{
-	unsigned num = MCTSelectedManeuver + 1;
-	OMP::OMPDefs::MANTYPE man = OMP::GetOPMManeuverType(type);
-	if (man == OMP::OMPDefs::MANTYPE::NOMAN)
-	{
-		return false;
-	}
-
-	G->ModifyManeuver(num - 1, man, name);
-	return true;
-}
-
-void ShuttleFDOMFD::menuAddOMPThreshold()
-{
-	if (G->MCT.Table.size() == 0U) return;
-
-	if (G->MCT.Table[MCTSelectedManeuver].threshold == OMP::OMPDefs::THRESHOLD::NOTHR)
-	{
-		sprintf(Buffer, "");
-	}
-	else
-	{
-		char Buff1[64], Buff2[63];
-
-		sprintf_s(Buff1, 64, OMP::GetOPMManeuverThreshold(G->MCT.Table[MCTSelectedManeuver].threshold).c_str());
-		GetOPMManeuverThresholdTime(Buff2, G->MCT.Table[MCTSelectedManeuver].threshold, G->MCT.Table[MCTSelectedManeuver].thresh_num);
-		sprintf(Buffer, "%s %s", Buff1, Buff2);
-	}
-
-	bool AddOMPThresholdInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Set Maneuver Threshold (format: Type Value)", AddOMPThresholdInput, Buffer, 25, (void*)this);
-}
-
-bool AddOMPThresholdInput(void *id, char *str, void *data)
-{
-	char type[32], time[32];
-
-	if (sscanf_s(str, "%s %s", type, 32, time, 32) == 2)
-	{
-		return ((ShuttleFDOMFD*)data)->add_OMPManeuverThreshold(type, time);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::add_OMPManeuverThreshold(char *type, char * str)
-{
-	unsigned num = MCTSelectedManeuver + 1;
-	if (num <= G->MCT.Table.size() && num >= 1)
-	{
-		OMP::OMPDefs::THRESHOLD thres = OMP::GetOPMThresholdType(type);
-
-		switch (thres)
-		{
-		case OMP::OMPDefs::THRESHOLD::THRES_APS:
-		case OMP::OMPDefs::THRESHOLD::THRES_CAN:
-		case OMP::OMPDefs::THRESHOLD::THRES_M:
-		case OMP::OMPDefs::THRESHOLD::THRES_N:
-		case OMP::OMPDefs::THRESHOLD::THRES_REV:
-		case OMP::OMPDefs::THRESHOLD::THRES_WT:
-		{
-			double val;
-
-			if (sscanf_s(str, "%lf", &val) == 1)
-			{
-				if (thres == OMP::OMPDefs::THRESHOLD::THRES_CAN || thres == OMP::OMPDefs::THRESHOLD::THRES_WT)
-				{
-					val *= RAD;
-				}
-
-				G->AddManeuverThreshold(num - 1, thres, val);
-				return true;
-			}
-		}
-		break;
-		case OMP::OMPDefs::THRESHOLD::THRES_DLT:
-		case OMP::OMPDefs::THRESHOLD::THRES_DT:
-		case OMP::OMPDefs::THRESHOLD::THRES_DTL:
-		case OMP::OMPDefs::THRESHOLD::THRES_T:
-		{
-			int dd, hh, mm;
-			double ss;
-			if (sscanf_s(str, "%d:%d:%d:%lf", &dd, &hh, &mm, &ss) == 4)
-			{
-				G->AddManeuverThreshold(num - 1, thres, DDDHHHMMSS2MET(dd, hh, mm, ss));
-				return true;
-			}
-		}
-		break;
-		}
-
-		return false;
-	}
-
-	return false;
-}
-
-void ShuttleFDOMFD::menuAddOMPSecondary()
-{
-	if (G->MCT.Table.size() == 0U) return;
-
-	bool AddOMPSecondaryInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Add Secondary Constraint (format: Type Value)", AddOMPSecondaryInput, 0, 20, (void*)this);
-}
-
-bool AddOMPSecondaryInput(void *id, char *str, void *data)
-{
-	char type[32];
-	double val;
-
-	if (sscanf_s(str, "%s %lf", type, 32, &val) == 2)
-	{
-		return ((ShuttleFDOMFD*)data)->add_OMPManeuverSecondary(type, val);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::add_OMPManeuverSecondary(char * str, double val)
-{
-	unsigned num = MCTSelectedManeuver + 1;
-	if (num <= G->MCT.Table.size() && num >= 1)
-	{
-		if (G->MCT.Table[num - 1].secondaries.size() < 6)
-		{
-			G->AddManeuverSecondary(num - 1, str, val);
-			return true;
-		}
-	}
-	return false;
 }
 
 void ShuttleFDOMFD::GetOPMManeuverThresholdTime(char *buf, OMP::OMPDefs::THRESHOLD type, double num)
@@ -3270,47 +2994,6 @@ void ShuttleFDOMFD::GetOPMManeuverSecondary(char *buf, OMP::OMPDefs::SECONDARIES
 	{
 		sprintf_s(buf, 100, "");
 	}
-}
-
-void ShuttleFDOMFD::menuDeleteOMPManeuver()
-{
-	if (G->MCT.Table.size() == 0U) return;
-
-	bool DeleteOMPManeuverInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Delete specified maneuver (0 to delete all maneuvers):", DeleteOMPManeuverInput, 0, 20, (void*)this);
-}
-
-bool DeleteOMPManeuverInput(void *id, char *str, void *data)
-{
-	unsigned num;
-
-	if (sscanf_s(str, "%d", &num) == 1)
-	{
-		return ((ShuttleFDOMFD*)data)->delete_OMPManeuver(num);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::delete_OMPManeuver(unsigned num)
-{
-	if (num >= 0 && num <= G->MCT.Table.size())
-	{
-		MCTScroll = 0;
-		METScroll = 0;
-		MCTSelectedManeuver = 0;
-		if (num == 0)
-		{
-			// Delete all
-			G->MCT.Table.clear();
-		}
-		else
-		{
-			G->MCT.Table.erase(G->MCT.Table.begin() + num - 1);
-		}
-		return true;
-	}
-
-	return false;
 }
 
 void ShuttleFDOMFD::menuCalculateOMPPlan()
@@ -3572,66 +3255,6 @@ void ShuttleFDOMFD::menuCalcDMT()
 	G->CalcDMT();
 }
 
-void ShuttleFDOMFD::menuDeleteOMPSecondary()
-{
-	bool DeleteOMPSecondaryInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Secondary to delete (format: SEC)", DeleteOMPSecondaryInput, 0, 20, (void*)this);
-}
-
-bool DeleteOMPSecondaryInput(void *id, char *str, void *data)
-{
-	unsigned sec;
-
-	if (sscanf_s(str, "%d", &sec) == 1)
-	{
-		return ((ShuttleFDOMFD*)data)->delete_OMPSecondary(sec);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::delete_OMPSecondary(unsigned sec)
-{
-	unsigned num = MCTSelectedManeuver + 1;
-	if (num >= 1 && num <= G->MCT.Table.size())
-	{
-		if (sec >= 1 && sec <= G->MCT.Table[num - 1].secondaries.size())
-		{
-			G->MCT.Table[num - 1].secondaries.erase(G->MCT.Table[num - 1].secondaries.begin() + sec - 1);
-			return true;
-		}
-	}
-	return false;
-}
-
-void ShuttleFDOMFD::menuInsertOMPManeuver()
-{
-	if (G->MCT.Table.size() == 0U) return;
-
-	bool InsertMPManeuverInput(void *id, char *str, void *data);
-	oapiOpenInputBox("Insert maneuver before currently selected maneuver (format: type name)", InsertMPManeuverInput, 0, 20, (void*)this);
-}
-
-bool InsertMPManeuverInput(void *id, char *str, void *data)
-{
-	char type[32], name[32];
-
-	if (sscanf_s(str, "%s %s", type, 32, name, 32) == 2)
-	{
-		return ((ShuttleFDOMFD*)data)->insert_OMPManeuver(type, name);
-	}
-	return false;
-}
-
-bool ShuttleFDOMFD::insert_OMPManeuver(char *type, char *name)
-{
-	unsigned ins = MCTSelectedManeuver + 1;
-	if (ins >= 1 && ins <= G->MCT.Table.size() + 1)
-	{
-		return add_OMPManeuver(type, name, ins);
-	}
-	return false;
-}
-
 void ShuttleFDOMFD::menuSetLaunchDay()
 {
 	bool LaunchDayInput(void *id, char *str, void *data);
@@ -3657,12 +3280,12 @@ bool LaunchDayInput(void *id, char *str, void *data)
 
 void ShuttleFDOMFD::set_LaunchDay()
 {
-	G->SetLaunchDay();
+	GC->SetLaunchDay();
 }
 
 void ShuttleFDOMFD::set_LaunchDay(int YY, int MM, int DD, double EDT)
 {
-	G->SetLaunchDay(YY, MM, DD, EDT);
+	GC->SetLaunchDay(YY, MM, DD, EDT);
 }
 
 void ShuttleFDOMFD::menuSetEphemerisDT()
@@ -3687,7 +3310,7 @@ bool ShuttleFDOMFD::set_EphemerisDT(char* str)
 	else if (sscanf_s(str, "") == 0)
 	{
 		// Calculate value
-		if (OrbMech::GetEphemerisDT(G->sescnst.GMTBASE, EDT))
+		if (OrbMech::GetEphemerisDT(GC->sescnst.GMTBASE, EDT))
 		{
 			return false;
 		}
@@ -3697,7 +3320,7 @@ bool ShuttleFDOMFD::set_EphemerisDT(char* str)
 		return false;
 	}
 
-	set_LaunchDay(G->sescnst.Year, G->sescnst.Month, G->sescnst.Day, EDT);
+	set_LaunchDay(GC->sescnst.Year, GC->sescnst.Month, GC->sescnst.Day, EDT);
 	return true;
 }
 
@@ -3722,7 +3345,7 @@ bool LaunchTimeInput(void *id, char *str, void *data)
 
 void ShuttleFDOMFD::set_LiftoffTime(int HH, int MM, double SS)
 {
-	G->SetLaunchTime(HH, MM, SS);
+	GC->SetLaunchTime(HH, MM, SS);
 }
 
 void ShuttleFDOMFD::set_target()
@@ -3731,16 +3354,16 @@ void ShuttleFDOMFD::set_target()
 
 	vesselcount = oapiGetVesselCount();
 
-	if (G->targetnumber < vesselcount - 1)
+	if (GC->targetnumber < vesselcount - 1)
 	{
-		G->targetnumber++;
+		GC->targetnumber++;
 	}
 	else
 	{
-		G->targetnumber = 0;
+		GC->targetnumber = 0;
 	}
 
-	G->target = oapiGetVesselInterface(oapiGetVesselByIndex(G->targetnumber));
+	GC->target = oapiGetVesselInterface(oapiGetVesselByIndex(GC->targetnumber));
 }
 
 void ShuttleFDOMFD::set_shuttle()
@@ -3749,22 +3372,22 @@ void ShuttleFDOMFD::set_shuttle()
 
 	vesselcount = oapiGetVesselCount();
 
-	if (G->shuttlenumber < vesselcount - 1)
+	if (GC->shuttlenumber < vesselcount - 1)
 	{
-		G->shuttlenumber++;
+		GC->shuttlenumber++;
 	}
 	else
 	{
-		G->shuttlenumber = 0;
+		GC->shuttlenumber = 0;
 	}
 
-	G->shuttle = oapiGetVesselInterface(oapiGetVesselByIndex(G->shuttlenumber));
+	GC->shuttle = oapiGetVesselInterface(oapiGetVesselByIndex(GC->shuttlenumber));
 	G->chaserSVOption = false;
 }
 
 void ShuttleFDOMFD::menuCycleGravityOption()
 {
-	G->useNonSphericalGravity = !G->useNonSphericalGravity;
+	GC->useNonSphericalGravity = !GC->useNonSphericalGravity;
 }
 
 void ShuttleFDOMFD::GetLWPError(char *buf, int err)
@@ -3811,28 +3434,19 @@ bool ShuttleFDOMFD::SaveState(char *filename)
 	myfile.open(Buffer);
 	if (myfile.is_open())
 	{
-		papiWriteLine_int(myfile, "LAUNCHDATE0", G->sescnst.Year);
-		papiWriteLine_int(myfile, "LAUNCHDATE1", G->sescnst.DayOfYear);
-		papiWriteLine_int(myfile, "LAUNCHDATE2", G->sescnst.Hours);
-		papiWriteLine_int(myfile, "LAUNCHDATE3", G->sescnst.Minutes);
-		papiWriteLine_double(myfile, "LAUNCHDATE4", G->sescnst.launchdateSec);
-		papiWriteLine_double(myfile, "EDT", G->sescnst.EDT);
-		if (G->shuttle)
-			papiWriteLine_string(myfile, "SHUTTLE", G->shuttle->GetName());
-		if (G->target)
-			papiWriteLine_string(myfile, "TARGET", G->target->GetName());
-		papiWriteLine_bool(myfile, "NONSPHERICAL", G->useNonSphericalGravity);
-		myfile << "START_MCT" << std::endl;
-		for (unsigned i = 0;i < G->MCT.Table.size();i++)
-		{
-			WriteMCTLine(myfile, G->MCT.Table[i]);
-		}
-		myfile << "END_MCT" << std::endl;
+		papiWriteLine_int(myfile, "LAUNCHDATE0", GC->sescnst.Year);
+		papiWriteLine_int(myfile, "LAUNCHDATE1", GC->sescnst.DayOfYear);
+		papiWriteLine_int(myfile, "LAUNCHDATE2", GC->sescnst.Hours);
+		papiWriteLine_int(myfile, "LAUNCHDATE3", GC->sescnst.Minutes);
+		papiWriteLine_double(myfile, "LAUNCHDATE4", GC->sescnst.launchdateSec);
+		papiWriteLine_double(myfile, "EDT", GC->sescnst.EDT);
+		if (GC->shuttle)
+			papiWriteLine_string(myfile, "SHUTTLE", GC->shuttle->GetName());
+		if (GC->target)
+			papiWriteLine_string(myfile, "TARGET", GC->target->GetName());
+		papiWriteLine_bool(myfile, "NONSPHERICAL", GC->useNonSphericalGravity);
 
 		myfile.close();
-
-		// Also save as name for MCT
-		G->MCT.Header.Name.assign(filename);
 	}
 
 return true;
@@ -3860,9 +3474,6 @@ bool ShuttleFDOMFD::LoadState(char *filename)
 	myfile.open(Buffer);
 	if (myfile.is_open())
 	{
-		G->MCT.Table.clear();
-		G->MCT.Header.Name.assign(filename);
-
 		int Year, Day, Hour, Minute;
 		double launchdateSec, EDT = 0.0;
 		bool founddate = false, foundtime = false;
@@ -3883,12 +3494,12 @@ bool ShuttleFDOMFD::LoadState(char *filename)
 				OBJHANDLE hShuttle = oapiGetVesselByName(shuttlebuff);
 				if (hShuttle)
 				{
-					G->shuttle = oapiGetVesselInterface(hShuttle);
+					GC->shuttle = oapiGetVesselInterface(hShuttle);
 					for (unsigned i = 0;i < oapiGetVesselCount();i++)
 					{
 						if (hShuttle == oapiGetVesselByIndex(i))
 						{
-							G->shuttlenumber = i;
+							GC->shuttlenumber = i;
 						}
 					}
 				}
@@ -3898,27 +3509,37 @@ bool ShuttleFDOMFD::LoadState(char *filename)
 				OBJHANDLE hTarget = oapiGetVesselByName(targetbuff);
 				if (hTarget)
 				{
-					G->target = oapiGetVesselInterface(hTarget);
+					GC->target = oapiGetVesselInterface(hTarget);
 					for (unsigned i = 0;i < oapiGetVesselCount();i++)
 					{
 						if (hTarget == oapiGetVesselByIndex(i))
 						{
-							G->targetnumber = i;
+							GC->targetnumber = i;
 						}
 					}
 				}
 			}
-			papiReadScenario_bool(line.c_str(), "NONSPHERICAL", G->useNonSphericalGravity);
+			papiReadScenario_bool(line.c_str(), "NONSPHERICAL", GC->useNonSphericalGravity);
+
+			// Old code below
 			if (strcmp(line.c_str(), "END_MCT") == 0) isMCT = false;
-			if (isMCT) ReadMCTLine(line.c_str());
-			if (strcmp(line.c_str(), "START_MCT") == 0) isMCT = true;
+			if (isMCT)
+			{
+				ReadMCTLine(line.c_str());
+			}
+			if (strcmp(line.c_str(), "START_MCT") == 0)
+			{
+				isMCT = true;
+				GC->MCT_GUI.MCT.header.name.assign(filename);
+				GC->MCT_GUI.MCT.table.clear();
+			}
 		}
 
 		myfile.close();
 
 		//Process times
-		if (founddate) G->SetLaunchDay(Year, Day, EDT);
-		if (foundtime) G->SetLaunchTime(Hour, Minute, launchdateSec);
+		if (founddate) GC->SetLaunchDay(Year, Day, EDT);
+		if (foundtime) GC->SetLaunchTime(Hour, Minute, launchdateSec);
 
 		return true;
 	}
@@ -3926,57 +3547,53 @@ bool ShuttleFDOMFD::LoadState(char *filename)
 	return false;
 }
 
-void ShuttleFDOMFD::WriteMCTLine(std::ofstream &file, OMP::ManeuverConstraints &constr)
-{
-	std::string sectype[OMP::MAXSECONDARIES];
-	double secnum[OMP::MAXSECONDARIES];
-	for (unsigned i = 0;i < OMP::MAXSECONDARIES;i++)
-	{
-		sectype[i] = "NSEC";
-		secnum[i] = 0.0;
-	}
-	for (unsigned i = 0;i < constr.secondaries.size();i++)
-	{
-		sectype[i] = OMP::GetSecondaryName(constr.secondaries[i].type);
-		secnum[i] = constr.secondaries[i].value;
-	}
-
-	sprintf_s(Buffer, 100, "%s %d %d %lf %s %lf %s %lf %s %lf %s %lf", constr.name.c_str(), constr.type, constr.threshold, constr.thresh_num,
-		sectype[0].c_str(), secnum[0], sectype[1].c_str(), secnum[1], sectype[2].c_str(), secnum[2], sectype[3].c_str(), secnum[3]);
-	file << Buffer << std::endl;
-}
-
 void ShuttleFDOMFD::ReadMCTLine(const char *line)
 {
-	OMP::SecData sec;
+	// Eventually this function should be deleted
+
 	unsigned i = 0;
 	char name[64];
-	char sectype[OMP::MAXSECONDARIES][5];
-	double secnum[OMP::MAXSECONDARIES];
+	char sectype[OMP::MAX_SECONDARIES][5];
+	double secnum[OMP::MAX_SECONDARIES];
 	OMP::ManeuverConstraints temp;
+	OMP::ManeuverConstraintsInput tempIn;
 
 	sprintf(name, "");
-	for (i = 0;i < OMP::MAXSECONDARIES;i++)
+	for (i = 0;i < OMP::MAX_SECONDARIES;i++)
 	{
 		sprintf_s(sectype[i], 5, "NSEC");
 		secnum[i] = 0.0;
 	}
-	
 
 	if (sscanf_s(line, "%s %d %d %lf %s %lf %s %lf %s %lf %s %lf", name, 64, &temp.type, &temp.threshold, &temp.thresh_num,
 		sectype[0], 5, &secnum[0], sectype[1], 5, &secnum[1], sectype[2], 5, &secnum[2], sectype[3], 5, &secnum[3]) == 12)
 	{
 		temp.name.assign(name);
 		i = 0;
-		G->MCT.Table.push_back(temp);
-		while (strcmp(sectype[i], "NSEC") && i < OMP::MAXSECONDARIES)
+
+		tempIn.type = OMP::GetOPMManeuverType(temp.type);
+		tempIn.name = temp.name;
+		tempIn.thresholdType = OMP::GetOPMManeuverThreshold(temp.threshold);
+
+		GetOPMManeuverThresholdTime(Buffer, temp.threshold, temp.thresh_num);
+		tempIn.thresholdValue.assign(Buffer);
+
+		while (strcmp(sectype[i], "NSEC") && i < OMP::MAX_SECONDARIES)
 		{
-			sec.type = OMP::GetSecondaryType(sectype[i]);
-			sec.value = secnum[i];
-			G->MCT.Table.back().secondaries.push_back(sec);
+			sprintf(name, "%g", secnum[i]);
+			tempIn.secondaries[i].type.assign(sectype[i]);
+			tempIn.secondaries[i].value.assign(name);
+
 			i++;
 		}
+
+		GC->MCT_GUI.MCT.table.push_back(tempIn);
 	}
+}
+
+void ShuttleFDOMFD::menuCyclePersistantSaving()
+{
+	GC->Persistant = !GC->Persistant;
 }
 
 void ShuttleFDOMFD::menuScrollMETUp()
@@ -3991,15 +3608,52 @@ void ShuttleFDOMFD::menuScrollMETDown()
 
 void ShuttleFDOMFD::menuScrollMCTUp()
 {
-	if (MCTSelectedManeuver > 0) MCTSelectedManeuver--;
-	if (MCTSelectedManeuver < MCTScroll) MCTScroll--;
+	GC->MCT_GUI.Up();
 }
 
 void ShuttleFDOMFD::menuScrollMCTDown()
 {
-	if ((MCTSelectedManeuver + 1) < G->MCT.Table.size()) MCTSelectedManeuver++;
+	GC->MCT_GUI.Down();
+}
 
-	if ((MCTSelectedManeuver + 1) > (MCTScroll + FDOMFD_MCT_MAX_MANEUVERS)) MCTScroll++;
+void ShuttleFDOMFD::menuScrollMCTLeft()
+{
+	GC->MCT_GUI.Left();
+}
+
+void ShuttleFDOMFD::menuScrollMCTRight()
+{
+	GC->MCT_GUI.Right();
+}
+
+void ShuttleFDOMFD::menuMCTEdit()
+{
+	GC->MCT_GUI.Edit();
+}
+
+void ShuttleFDOMFD::menuMCTDelete()
+{
+	GC->MCT_GUI.Delete();
+}
+
+void ShuttleFDOMFD::menuMCTInsert()
+{
+	GC->MCT_GUI.Insert();
+}
+
+void ShuttleFDOMFD::menuMCTVerify()
+{
+	GC->MCT_GUI.Verify();
+}
+
+void ShuttleFDOMFD::menuMCTLoad()
+{
+	GC->MCT_GUI.Load();
+}
+
+void ShuttleFDOMFD::menuMCTSave()
+{
+	GC->MCT_GUI.Save();
 }
 
 void ShuttleFDOMFD::menuLWPSetDELNO()
@@ -5038,4 +4692,186 @@ void ShuttleFDOMFD::GetCharSize(oapi::Sketchpad* skp, int& CW, int& CH)
 	DWORD charsize = skp->GetCharSize();
 	CW = HIWORD(charsize);
 	CH = LOWORD(charsize);
+}
+
+void ShuttleFDOMFD::CenterWidth(int numchars)
+{
+	int width = numchars * CW;
+
+	if (width > W)
+	{
+		// No chance
+		WOFF = 0;
+	}
+	else
+	{
+		WOFF = (W - width) / 2;
+	}
+
+	// sprintf(oapiDebugString(), "numchars %d CW %d width %d W %d WOFF %d", numchars, CW, width, W, WOFF);
+}
+
+static std::string padRight(const std::string& s, size_t width)
+{
+	if (s.size() >= width) return s.substr(0, width);
+	return s + std::string(width - s.size(), ' ');
+}
+
+void InvertText(oapi::Sketchpad* skp, bool inverted)
+{
+	if (inverted)
+	{
+		// Black font, white background
+		skp->SetBackgroundMode(oapi::Sketchpad::BK_OPAQUE);
+		skp->SetBackgroundColor(RGB(255, 255, 255));
+		skp->SetTextColor(RGB(0, 0, 0));
+	}
+	else
+	{
+		// White font, black background
+		skp->SetBackgroundMode(oapi::Sketchpad::BK_TRANSPARENT);
+		skp->SetBackgroundColor(RGB(0, 0, 0));
+		skp->SetTextColor(RGB(255, 255, 255));
+	}
+}
+
+void ShuttleFDOMFD::PrintManeuverConstraintsTable(oapi::Sketchpad* skp)
+{
+	skp->SetFont(font4);
+	GetCharSize(skp, CW, CH);
+	CenterWidth(64);
+
+	skp->SetPen(pen1);
+
+	skp->SetTextAlign(oapi::Sketchpad::LEFT);
+	Text2(skp, 14, 1, "MANEUVER CONSTRAINTS TABLE");
+	Text2(skp, 3, 3, "COMMENT:");
+	Text2(skp, 46, 3, "MNVRS:");
+
+	Line2(skp, 0, 4, 63, 4);
+	Line2(skp, 0, 4, 0, 34);
+	Line2(skp, 9, 4, 9, 34);
+	Line2(skp, 26, 4, 26, 34);
+	Line2(skp, 63, 4, 63, 34);
+
+	for (int i = 0; i < (FDOMFD_MCT_MAX_MANEUVERS + 1); i++)
+	{
+		Line2(skp, 0, 6 + 4 * i, 63, 6 + 4 * i);
+	}
+
+	size_t mannum = GC->MCT_GUI.MCT.table.size();
+
+	sprintf(Buffer, "%2d / 40", mannum);
+	Text2(skp, 53, 3, Buffer);
+
+	Text2(skp, 1, 5, "MANEUVER");
+	Text2(skp, 13, 5, "THRESHOLD");
+	Text2(skp, 38, 5, "SECONDARIES");
+
+	PrintMCTHeader(skp, GC->MCT_GUI);
+	PrintMCTTable(skp, GC->MCT_GUI);
+
+	if (G->subThreadStatus)
+	{
+		sprintf_s(Buffer, "Iterating...");
+	}
+	else
+	{
+		sprintf_s(Buffer, "%s", GC->MCT_GUI.MCTStatus.c_str());
+	}
+	Text2(skp, 10, 35, Buffer);
+}
+
+void ShuttleFDOMFD::PrintMCTHeader(oapi::Sketchpad* skp, const OMPManeuverConstraintsTableGUI& sm)
+{
+	bool invlogic;
+
+	invlogic = (sm.currentZone == OMPManeuverConstraintsTableGUI::UIZone::HEADER && sm.headerCol == OMPManeuverConstraintsTableGUI::HeaderField::TABLE_NAME);
+	InvertText(skp, invlogic);
+	Text2(skp, 41, 1, padRight(GC->MCT_GUI.MCT.header.name, 10));
+
+	invlogic = (sm.currentZone == OMPManeuverConstraintsTableGUI::UIZone::HEADER && sm.headerCol == OMPManeuverConstraintsTableGUI::HeaderField::COMMENT);
+	InvertText(skp, invlogic);
+	Text2(skp, 12, 3, padRight(GC->MCT_GUI.MCT.header.comment, 30));
+}
+
+void ShuttleFDOMFD::PrintMCTTable(oapi::Sketchpad* skp, const OMPManeuverConstraintsTableGUI& sm)
+{
+	std::string strtemp;
+	size_t actualIdx, secIdx, typeColIdx, valColIdx;
+	int baseY, subRow, subCol, x, y;
+	bool hasData;
+	bool rowActive;
+	char numBuf[8];
+	const OMP::ManeuverConstraintsInput* m;
+	const OMP::SecondaryInput* pSec;
+
+	InvertText(skp, false);
+
+	for (size_t slot = 0; slot < FDOMFD_MCT_MAX_MANEUVERS; ++slot)
+	{
+		actualIdx = GC->MCT_GUI.scrollOffset + slot;
+		baseY = 7 + static_cast<int>(slot * 4); // Each row is 3 character lines tall
+		hasData = (actualIdx < sm.MCT.table.size());
+		m = hasData ? &sm.MCT.table[actualIdx] : NULL;
+
+		rowActive = (sm.currentZone == OMPManeuverConstraintsTableGUI::UIZone::TABLE_GRID && sm.tableRow == actualIdx);
+
+		// --- Column 1: Maneuver Number, Type & Name ---
+		InvertText(skp, false);
+		std::snprintf(numBuf, sizeof(numBuf), "%2zu", actualIdx + 1);
+		Text2(skp, 1, baseY, numBuf);
+
+		InvertText(skp, rowActive && sm.tableCol == 0);
+		if (!m || m->type == "") strtemp = "____";
+		else strtemp = m->type;
+		Text2(skp, 4, baseY, padRight(strtemp, 4));
+
+		InvertText(skp, rowActive && sm.tableCol == 1);
+		if (!m || m->name == "") strtemp = "________";
+		else strtemp = m->name;
+		Text2(skp, 1, baseY + 1, padRight(strtemp, 8));
+
+		// --- Column 2: Threshold Type & Value ---
+		InvertText(skp, rowActive && sm.tableCol == 2);
+		if (!m || m->thresholdType == "") strtemp = "____";
+		else strtemp = m->thresholdType;
+		Text2(skp, 17, baseY, padRight(strtemp, 4));
+
+		InvertText(skp, rowActive && sm.tableCol == 3);
+		if (!m || m->thresholdValue == "") strtemp = "";
+		else strtemp = m->thresholdValue;
+		if (strtemp.size() < 6) strtemp = "      " + strtemp;
+		skp->SetTextAlign(oapi::Sketchpad::CENTER);
+		Text2(skp, 18, baseY + 1, padRight(strtemp, 16));
+		skp->SetTextAlign(oapi::Sketchpad::LEFT);
+
+		for (secIdx = 0; secIdx < OMP::MAX_SECONDARIES; ++secIdx)
+		{
+			subRow = static_cast<int>(secIdx / 3); // 0..2
+			subCol = static_cast<int>(secIdx % 3); // 0..2
+
+			x = 27 + (subCol * 12);
+			y = baseY + subRow;
+
+			typeColIdx = 4 + (secIdx * 2);
+			valColIdx = typeColIdx + 1;
+
+			pSec = m ? &m->secondaries[secIdx] : NULL;
+
+			InvertText(skp, rowActive && sm.tableCol == typeColIdx);
+
+			if (!pSec || pSec->type == "") strtemp = "____";
+			else strtemp = pSec->type;
+			Text2(skp, x, y, padRight(strtemp, 4));
+			InvertText(skp, false);
+
+			Text2(skp, x + 4, y, "=");
+
+			if (!pSec || pSec->value == "") strtemp = "______";
+			else strtemp = pSec->value;
+			InvertText(skp, rowActive && sm.tableCol == valColIdx);
+			Text2(skp, x + 5, y, padRight(strtemp, 6));
+		}
+	}
 }

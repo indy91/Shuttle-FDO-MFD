@@ -110,9 +110,105 @@ struct DetailedManeuverTable
 	double TGT_HP;
 };
 
+class OMPManeuverConstraintsTableGUI
+{
+	const size_t VISIBLE_ROWS = 7;
+	const size_t MAX_TABLE_COLS = 22;
+public:
+	// Screen Zones & Field Identifiers
+	enum class UIZone
+	{
+		HEADER,
+		TABLE_GRID
+	};
+
+	enum class HeaderField
+	{
+		TABLE_NAME = 0,
+		COMMENT = 1
+	};
+
+	OMPManeuverConstraintsTableGUI();
+
+	void Up();
+	void Down();
+	void Left();
+	void Right();
+
+	void Edit();
+	void Insert();
+	void Delete();
+	
+	bool Verify();
+
+	void Load();
+	void Save();
+
+	bool SetTableName(char* str);
+	bool SetComment(char* str);
+	bool SetManeuverType(char* str);
+	bool SetManeuverName(char* str);
+	bool SetThresholdType(char* str);
+	bool SetThresholdValue(char* str);
+	bool SetSecondaryType(char* str);
+	bool SetSecondaryValue(char* str);
+	bool ProcessManeuverDeletion(char* str);
+
+	OMP::ManeuverConstraintsTableInput MCT;
+	std::string MCTStatus;
+
+	int GetSelectedSecondary();
+
+	void syncViewport();
+	std::string readTableField(const OMP::ManeuverConstraintsInput& m, size_t col) const;
+
+	// Cursor and viewpoint state
+	size_t tableRow = 0;		// 0 .. 39 (actual maneuver index)
+	size_t tableCol = 0;		// 0 .. 21
+	size_t scrollOffset = 0;    // 0 .. 33 (top visible row)
+	UIZone currentZone;
+	HeaderField headerCol;
+
+	bool OverWriteMCT;// For overwrite prompt
+};
+
+// Only exists once
+class ShuttleFDO_GCore
+{
+public:
+	ShuttleFDO_GCore();
+	~ShuttleFDO_GCore();
+
+	void SaveState(FILEHANDLE scn);
+	void LoadState(FILEHANDLE scn);
+
+	void SetLaunchDay();
+	void SetLaunchDay(int Year, int Month, int Day, double EDT);
+	void SetLaunchDay(int Year, int DayOfYear, double EDT);
+	void SetLaunchTime(int H, int M, double S);
+	double GETfromGMT(double GMT) { return GMT - sescnst.GMTLO; }
+	double GMTfromGET(double GET) { return GET + sescnst.GMTLO; }
+
+	// Data
+	bool Persistant; // Save data if true
+	bool useNonSphericalGravity;
+	int ErrorCode; // 0 = no error, 1 = launch day not initialized
+	OMPManeuverConstraintsTableGUI MCT_GUI;
+
+	// Session Constants
+	OrbMech::SessionConstants sescnst;
+
+	// Vessel data
+	VESSEL* target;
+	int targetnumber;
+	VESSEL* shuttle;
+	int shuttlenumber;
+};
+
+// Only exists once per vessel
 class ShuttleFDOCore {
 public:
-	ShuttleFDOCore(VESSEL* v);
+	ShuttleFDOCore(VESSEL* v, ShuttleFDO_GCore* gc);
 	~ShuttleFDOCore();
 
 	void MinorCycle(double SimT, double SimDT, double mjd);
@@ -131,11 +227,6 @@ public:
 	void CalcLTP();
 	void ExportLTP();
 
-	bool AddManeuver(char *type, char *name, unsigned ins = 0);
-	void AddManeuverThreshold(unsigned num, OMP::OMPDefs::THRESHOLD type, double time);
-	void AddManeuverSecondary(unsigned num, char *type, double value);
-	void ModifyManeuver(unsigned num, OMP::OMPDefs::MANTYPE type, char *name);
-
 	void ChangeMTTManeuverSlot(unsigned mnvr, int slot);
 
 	void GetMTTThrusterType(char *buf, FDODefs::THRUSTERS type);
@@ -147,17 +238,9 @@ public:
 	void GetDMTManeuverID(char *buf, const char *name);
 	void TransferDMPToDMT(int sol);
 
-	void SetLaunchDay();
-	void SetLaunchDay(int Year, int Month, int Day, double EDT);
-	void SetLaunchDay(int Year, int DayOfYear, double EDT);
-	void SetLaunchTime(int H, int M, double S);
-	double GETfromGMT(double GMT) { return GMT - sescnst.GMTLO; }
-	double GMTfromGET(double GET) { return GET + sescnst.GMTLO; }
-
 	SV StateVectorCalc(VESSEL *v, double SVGMT = 0.0);
 	SV PoweredFlightProcessor(SV sv_tig, VECTOR3 DV_iner, double f_T, double v_ex, bool nonspherical);
 
-	OMP::ManeuverConstraintsTable MCT;
 	OMP::MANEVALTABLE ManeuverEvaluationTable;
 	std::vector<MANTRANSDATA> ManeuverTransferTable;
 	std::vector<DMTINPUT> DMTInputTable;
@@ -193,15 +276,9 @@ public:
 	int subThreadMode;										// What should the subthread do?
 	int subThreadStatus;									// 0 = done/not busy, 1 = busy, negative = done with error
 
+	ShuttleFDO_GCore* GC;
 	VESSEL* vessel;
-	VESSEL* target;
-	int targetnumber;
-	VESSEL* shuttle;
-	int shuttlenumber;
 
-	OrbMech::SessionConstants sescnst;
-
-	bool useNonSphericalGravity;
 	//false = vessel, true = LWP
 	bool chaserSVOption;
 	LWPSettings LWP_Settings;
@@ -209,10 +286,6 @@ public:
 	LTPOutput LTP_Output;
 	//0 = manual, 1 = LC-39A, 2 = LC-39B, 3 = SLC-6
 	int LWP_LaunchSite;
-
-	//Orbital Maneuver Processor
-	OMP::OrbitalManeuverProcessor omp;
-	std::string OMPErrorMessage;
 
 	//Deorbit Opportunities
 	double DOPS_GETS;
@@ -228,10 +301,7 @@ public:
 	DMPDataTables dmpData;
 	bool dmpTransferFlag;	// True if successfully transfered to DMT
 
-	int ErrorCode; //0 = no error, 1 = launch day not initialized
-
 	OBJHANDLE hEarth;
-	double mu;
 protected:
 	void CalculateOMPPlan();
 	void GetThrusterData(FDODefs::THRUSTERS type, double &F, double &isp);

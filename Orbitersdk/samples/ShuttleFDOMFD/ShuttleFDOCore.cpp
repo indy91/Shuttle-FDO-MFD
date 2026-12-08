@@ -22,6 +22,7 @@
 #include "ShuttleFDOCore.h"
 #include "PEG4D.h"
 #include "fdoutils.h"
+#include "papi.h"
 
 static DWORD WINAPI OMPMFD_Trampoline(LPVOID ptr) {
 	ShuttleFDOCore *core = (ShuttleFDOCore *)ptr;
@@ -44,25 +45,517 @@ DMTINPUT::DMTINPUT()
 	thrusters = FDODefs::THRUSTERS::OBP;
 }
 
-ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
-	omp(sescnst)
+OMPManeuverConstraintsTableGUI::OMPManeuverConstraintsTableGUI()
 {
-	vessel = v;
+	MCT.table.reserve(OMP::MAX_MANEUVERS);
 
-	hEarth = oapiGetObjectByName("Earth");
-	mu = GGRAV * oapiGetMass(hEarth);
+	tableRow = 0;
+	tableCol = 0;
+	scrollOffset = 0;
+	currentZone = UIZone::HEADER;
+	headerCol = HeaderField::TABLE_NAME;
+	OverWriteMCT = false;
+}
 
-	shuttlenumber = -1;
-	shuttle = vessel;
-
-	OBJHANDLE hShuttle = shuttle->GetHandle();
-	for (unsigned i = 0; i < oapiGetVesselCount(); i++)
+void OMPManeuverConstraintsTableGUI::Up()
+{
+	if (currentZone == UIZone::HEADER)
 	{
-		if (hShuttle == oapiGetVesselByIndex(i))
+		if (headerCol == HeaderField::COMMENT) headerCol = HeaderField::TABLE_NAME;
+		return;
+	}
+
+	/*
+	// If inside Secondaries rows 2 or 3 (Cols 10..21), move up one sub-line inside the same maneuver!
+	if (tableCol >= 10)
+	{
+		tableCol -= 6;
+		return;
+	}
+	*/
+
+	// Otherwise, move to previous maneuver row or exit to Header
+	if (tableRow > 0)
+	{
+		tableRow--;
+		/*
+		// If coming from another row into Secondaries, land on bottom sub-line (Cols 16..21)
+		if (tableCol >= 4 && tableCol <= 9) tableCol += 12;
+		*/
+		syncViewport();
+	}
+	else
+	{
+		currentZone = UIZone::HEADER;
+		headerCol = HeaderField::COMMENT;
+	}
+}
+
+void OMPManeuverConstraintsTableGUI::Down()
+{
+	if (currentZone == UIZone::HEADER)
+	{
+		if (headerCol == HeaderField::TABLE_NAME)
 		{
-			shuttlenumber = i;
+			headerCol = HeaderField::COMMENT;
+		}
+		else
+		{
+			currentZone = UIZone::TABLE_GRID;
+			tableRow = scrollOffset;
+		}
+		return;
+	}
+
+	/*
+	// Sub-line navigation inside Secondaries (Cols 4..15 -> move down 1 sub-row)
+	if (tableCol >= 4 && tableCol <= 15) {
+		tableCol += 6;
+		return;
+	}
+	*/
+
+	// Allow scrolling through active maneuvers + 1 blank slot at the end (up to 40)
+	size_t maxReachableRow = min(MCT.table.size(), OMP::MAX_MANEUVERS - 1);
+	size_t bottomVisible = scrollOffset + VISIBLE_ROWS - 1;
+	size_t limit = min(max(maxReachableRow, bottomVisible), OMP::MAX_MANEUVERS - 1);
+
+	if (tableRow < limit) {
+		tableRow++;
+		//if (tableCol >= 16) tableCol -= 12;
+		syncViewport();
+	}
+}
+
+void OMPManeuverConstraintsTableGUI::Left()
+{
+	if (currentZone == UIZone::TABLE_GRID)
+	{
+		if (tableCol > 0) tableCol--;
+	}
+}
+
+void OMPManeuverConstraintsTableGUI::Right()
+{
+	if (currentZone == UIZone::TABLE_GRID)
+	{
+		if (tableCol + 1 < MAX_TABLE_COLS) tableCol++;
+	}
+}
+
+void OMPManeuverConstraintsTableGUI::syncViewport()
+{
+	if (tableRow < scrollOffset)
+	{
+		scrollOffset = tableRow;
+	}
+	else if (tableRow >= scrollOffset + VISIBLE_ROWS)
+	{
+		scrollOffset = tableRow - VISIBLE_ROWS + 1;
+	}
+}
+
+std::string OMPManeuverConstraintsTableGUI::readTableField(const OMP::ManeuverConstraintsInput& m, size_t col) const
+{
+	if (col == 0) return m.name;
+	else if (col == 1) return m.type;
+	else if (col == 2) return m.thresholdType;
+	else if (col == 3) return m.thresholdValue;
+
+	// Secondaries
+	size_t secIdx = (col - 4) / 2;
+	bool isValue = ((col - 4) % 2) == 1;
+
+	const auto& sec = m.secondaries[secIdx];
+
+	if (isValue) return sec.value;
+	return sec.type;
+}
+
+void OMPManeuverConstraintsTableGUI::Edit()
+{
+	bool TableNameInput(void* id, char* str, void* data);
+	bool CommentInput(void* id, char* str, void* data);
+	bool ManeuverTypeInput(void* id, char* str, void* data);
+	bool ManeuverNameInput(void* id, char* str, void* data);
+	bool ThresholdTypeInput(void* id, char* str, void* data);
+	bool ThresholdValueInput(void* id, char* str, void* data);
+	bool SecondaryTypeInput(void* id, char* str, void* data);
+	bool SecondaryValueInput(void* id, char* str, void* data);
+
+	char Buffer[128];
+
+	if (currentZone == UIZone::HEADER)
+	{
+		if (headerCol == HeaderField::TABLE_NAME)
+		{
+			sprintf_s(Buffer, "%s", MCT.header.name.c_str());
+			oapiOpenInputBox("Name of MCT:", TableNameInput, Buffer, 20, (void*)this);
+		}
+		else
+		{
+			sprintf_s(Buffer, "%s", MCT.header.comment.c_str());
+			oapiOpenInputBox("Comment:", CommentInput, Buffer, 35, (void*)this);
 		}
 	}
+	else
+	{
+		// Resize array
+		if (tableRow >= MCT.table.size() && tableRow < OMP::MAX_MANEUVERS)
+		{
+			MCT.table.resize(tableRow + 1);
+		}
+
+		if (tableCol == 0)
+		{
+			// Maneuver type
+			sprintf_s(Buffer, "%s", MCT.table[tableRow].type.c_str());
+			oapiOpenInputBox("Type of maneuver:", ManeuverTypeInput, Buffer, 20, (void*)this);
+		}
+		else if (tableCol == 1)
+		{
+			// Maneuver name
+			sprintf_s(Buffer, "%s", MCT.table[tableRow].name.c_str());
+			oapiOpenInputBox("Name of maneuver:", ManeuverNameInput, Buffer, 20, (void*)this);
+		}		
+		else if (tableCol == 2)
+		{
+			// Threshold type
+			sprintf_s(Buffer, "%s", MCT.table[tableRow].thresholdType.c_str());
+			oapiOpenInputBox("Type of threshold:", ThresholdTypeInput, Buffer, 20, (void*)this);
+		}
+		else if (tableCol == 3)
+		{
+			// Threshold value
+			sprintf_s(Buffer, "%s", MCT.table[tableRow].thresholdValue.c_str());
+			oapiOpenInputBox("Threshold value (Format: either XXX.XXX or DDD:HH:MM:SS.SS):", ThresholdValueInput, Buffer, 20, (void*)this);
+		}
+		else if ((tableCol % 2) == 0)
+		{
+			// Secondary type
+			sprintf_s(Buffer, "%s", MCT.table[tableRow].secondaries[GetSelectedSecondary()].type.c_str());
+			oapiOpenInputBox("Type of secondary constraint:", SecondaryTypeInput, Buffer, 20, (void*)this);
+		}
+		else
+		{
+			// Secondary value
+			sprintf_s(Buffer, "%s", MCT.table[tableRow].secondaries[GetSelectedSecondary()].value.c_str());
+			oapiOpenInputBox("Secondary constraint value (Format: either XXX.XXX or DDD:HH:MM:SS.SS):", SecondaryValueInput, Buffer, 20, (void*)this);
+		}
+	}
+}
+
+void OMPManeuverConstraintsTableGUI::Insert()
+{
+	if (currentZone != UIZone::TABLE_GRID || MCT.table.size() >= OMP::MAX_MANEUVERS) return;
+	size_t pos = min(tableRow, MCT.table.size());
+	MCT.table.insert(MCT.table.begin() + pos, OMP::ManeuverConstraintsInput{});
+}
+
+void OMPManeuverConstraintsTableGUI::Delete()
+{
+	bool ManeuverDeletionInput(void* id, char* str, void* data);
+
+	oapiOpenInputBox("Delete specified maneuver (0 to delete all maneuvers):", ManeuverDeletionInput, 0, 20, (void*)this);
+}
+
+bool OMPManeuverConstraintsTableGUI::Verify()
+{
+	OMP::ManeuverConstraintsTable out_temp;
+	std::string errormessage;
+	bool result;
+
+	result = OMP::OrbitalManeuverProcessor::ParseManeuverConstraintsTable(MCT, out_temp, errormessage);
+
+	if (result)
+	{
+		MCTStatus = errormessage;
+	}
+	else
+	{
+		MCTStatus = "MCT ok";
+	}
+	return result;
+}
+
+void OMPManeuverConstraintsTableGUI::Load()
+{
+	// Load file
+	char Buffer[256];
+
+	sprintf_s(Buffer, ".\\Config\\MFD\\ShuttleFDOMFD\\OMP\\MCT\\%s.txt", MCT.header.name.c_str());
+
+	std::ifstream myfile;
+
+	myfile.open(Buffer);
+
+	if (!myfile.is_open())
+	{
+		MCTStatus = "File not found";
+		return;
+	}
+
+	std::vector<std::string> data;
+
+	std::string line;
+	while (std::getline(myfile, line))
+	{
+		data.push_back(line);
+	}
+
+	myfile.close();
+
+	OMP::OrbitalManeuverProcessor::ConvertFileToMCTStrings(data, MCT);
+
+	MCTStatus = "File " + MCT.header.name + " loaded";
+}
+
+void OMPManeuverConstraintsTableGUI::Save()
+{
+	// Convert to file
+	char Buffer[256];
+	std::vector<std::string> data;
+
+	OMP::OrbitalManeuverProcessor::ConvertMCTStringsToFile(MCT, data);
+
+	std::ofstream myfile;
+
+	sprintf_s(Buffer, ".\\Config\\MFD\\ShuttleFDOMFD\\OMP\\MCT\\%s.txt", MCT.header.name.c_str());
+
+	if (OverWriteMCT == false)
+	{
+		std::ifstream infile(Buffer);
+
+		if (infile.good())
+		{
+			// File already exists
+			MCTStatus = "Overwrite file " + MCT.header.name + "?";
+			// Set flag
+			OverWriteMCT = true;
+			return;
+		}
+	}
+
+	myfile.open(Buffer);
+
+	if (!myfile.is_open())
+	{
+		MCTStatus = "File could not be opened";
+		return;
+	}
+
+	for (unsigned i = 0; i < data.size(); i++)
+	{
+		if (i != 0) myfile << std::endl;
+		myfile << data[i];
+	}
+
+	myfile.close();
+
+	MCTStatus = "File " + MCT.header.name + " saved";
+	OverWriteMCT = false;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetTableName(char* str)
+{
+	size_t len = strlen(str);
+
+	if (len == 0 || len > 10) return false;
+
+	MCT.header.name.assign(str);
+	OverWriteMCT = false;
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetComment(char* str)
+{
+	size_t len = strlen(str);
+
+	if (len == 0 || len > 64) return false;
+
+	MCT.header.comment.assign(str);
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetManeuverType(char* str)
+{
+	// Check if the maneuver type is valid
+	OMP::OMPDefs::MANTYPE man = OMP::GetOPMManeuverType(str);
+
+	if (man == OMP::OMPDefs::NOMAN)
+	{
+		return false;
+	}
+
+	MCT.table[tableRow].type.assign(str);
+
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetManeuverName(char* str)
+{
+	size_t len = strlen(str);
+
+	if (len == 0 || len > 10) return false;
+
+	MCT.table[tableRow].name.assign(str);
+
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetThresholdType(char* str)
+{
+	// Check if the maneuver type is valid
+	OMP::OMPDefs::THRESHOLD thres = OMP::GetOPMThresholdType(str);
+
+	if (thres == OMP::OMPDefs::THRESHOLD::NOTHR)
+	{
+		return false;
+	}
+
+	MCT.table[tableRow].thresholdType.assign(str);
+
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetThresholdValue(char* str)
+{
+	size_t len = strlen(str);
+
+	if (len == 0 || len > 16) return false;
+
+	MCT.table[tableRow].thresholdValue.assign(str);
+
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetSecondaryType(char* str)
+{
+	// Empty string is valid
+	if (strlen(str) > 0)
+	{
+		// Check if the secondary type is valid
+		OMP::OMPDefs::SECONDARIES sec = OMP::GetSecondaryType(str);
+
+		if (sec == OMP::OMPDefs::SECONDARIES::NOSEC)
+		{
+			return false;
+		}
+	}
+
+	int j = GetSelectedSecondary();
+
+	MCT.table[tableRow].secondaries[j].type.assign(str);
+
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::SetSecondaryValue(char* str)
+{
+	size_t len = strlen(str);
+
+	if (len > 16) return false;
+
+	int j = GetSelectedSecondary();
+
+	MCT.table[tableRow].secondaries[j].value.assign(str);
+
+	return true;
+}
+
+bool OMPManeuverConstraintsTableGUI::ProcessManeuverDeletion(char* str)
+{
+	int num;
+
+	if (sscanf_s(str, "%d", &num) == 1)
+	{
+		if (num < 0)
+		{
+			return false;
+		}
+		else if (num == 0)
+		{
+			// Delete all maneuvers
+			MCT.table.clear();
+			scrollOffset = 0;
+		}
+		else
+		{
+			if (num > MCT.table.size())
+			{
+				return false;
+			}
+
+			// Delete specified maneuver
+			MCT.table.erase(MCT.table.begin() + num - 1);
+			scrollOffset = 0;
+		}
+		return true;
+	}
+
+	return false;
+}
+
+bool TableNameInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetTableName(str);
+}
+
+bool CommentInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetComment(str);
+}
+
+bool ManeuverTypeInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetManeuverType(str);
+}
+
+bool ManeuverNameInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetManeuverName(str);
+}
+
+bool ThresholdTypeInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetThresholdType(str);
+}
+
+bool ThresholdValueInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetThresholdValue(str);
+}
+
+bool SecondaryTypeInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetSecondaryType(str);
+}
+
+bool SecondaryValueInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->SetSecondaryValue(str);
+}
+
+bool ManeuverDeletionInput(void* id, char* str, void* data)
+{
+	return ((OMPManeuverConstraintsTableGUI*)data)->ProcessManeuverDeletion(str);
+}
+
+int OMPManeuverConstraintsTableGUI::GetSelectedSecondary()
+{
+	size_t secIdx = (tableCol - 4) / 2;
+
+	return secIdx;
+}
+
+ShuttleFDO_GCore::ShuttleFDO_GCore()
+{
+	Persistant = false;
+	ErrorCode = 0;
+	useNonSphericalGravity = true;
+
+	shuttle = NULL;
+	shuttlenumber = -1;
 
 	targetnumber = -1;
 	target = NULL;
@@ -79,11 +572,165 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 			}
 		}
 	}
+}
+
+ShuttleFDO_GCore::~ShuttleFDO_GCore()
+{
+
+}
+
+void ShuttleFDO_GCore::SaveState(FILEHANDLE scn)
+{
+	if (!Persistant) return;
+
+	char cbuf[255];
+
+	papiWriteScenario_bool(scn, "PERSISTANT", Persistant);
+
+	if (sescnst.GMTBASE != 0.0)
+	{
+		sprintf_s(cbuf, 255, "%d %d %d %d %d %lf %lf", sescnst.Year, sescnst.Month, sescnst.Day, sescnst.Hours, sescnst.Minutes, sescnst.launchdateSec, sescnst.EDT);
+		oapiWriteScenario_string(scn, "SESSIONCONSTANTS", cbuf);
+	}
+	papiWriteScenario_bool(scn, "NONSPHERICAL", useNonSphericalGravity);
+
+	if (shuttle)
+		oapiWriteScenario_string(scn, "SHUTTLE", shuttle->GetName());
+	if (target)
+		oapiWriteScenario_string(scn, "TARGET", target->GetName());
+}
+
+void ShuttleFDO_GCore::LoadState(FILEHANDLE scn)
+{
+	char* line;
+
+	char cbuf[128] = "";
+
+	while (oapiReadScenario_nextline(scn, line))
+	{
+		if (!strnicmp(line, "END", 3))
+			break;
+
+		papiReadScenario_bool(line, "PERSISTANT", Persistant);
+		if (!_strnicmp(line, "SESSIONCONSTANTS", 16))
+		{
+			sscanf_s(line + 16, "%d %d %d %d %d %lf %lf", &sescnst.Year, &sescnst.Month, &sescnst.Day, &sescnst.Hours, &sescnst.Minutes, &sescnst.launchdateSec, &sescnst.EDT);
+			SetLaunchDay(sescnst.Year, sescnst.Month, sescnst.Day, sescnst.EDT);
+			SetLaunchTime(sescnst.Hours, sescnst.Minutes, sescnst.launchdateSec);
+		}
+		papiReadScenario_bool(line, "NONSPHERICAL", useNonSphericalGravity);
+		if (papiReadScenario_string(line, "SHUTTLE", cbuf))
+		{
+			OBJHANDLE hShuttle = oapiGetVesselByName(cbuf);
+			if (hShuttle)
+			{
+				shuttle = oapiGetVesselInterface(hShuttle);
+				for (unsigned i = 0; i < oapiGetVesselCount(); i++)
+				{
+					if (hShuttle == oapiGetVesselByIndex(i))
+					{
+						shuttlenumber = i;
+					}
+				}
+			}
+		}
+		if (papiReadScenario_string(line, "TARGET", cbuf))
+		{
+			OBJHANDLE hTarget = oapiGetVesselByName(cbuf);
+			if (hTarget)
+			{
+				target = oapiGetVesselInterface(hTarget);
+				for (unsigned i = 0; i < oapiGetVesselCount(); i++)
+				{
+					if (hTarget == oapiGetVesselByIndex(i))
+					{
+						targetnumber = i;
+					}
+				}
+			}
+		}
+	}
+}
+
+void ShuttleFDO_GCore::SetLaunchDay()
+{
+	int year, month, day, hour, minute;
+	double MJD, second;
+
+	MJD = oapiGetSimMJD();
+
+	OrbMech::mjd2date(MJD, year, month, day, hour, minute, second);
+
+	SetLaunchDay(year, month, day, 0.0);
+}
+
+void ShuttleFDO_GCore::SetLaunchDay(int Year, int Month, int Day, double EDT)
+{
+	// Calculate day-of-year
+	int DOY = OrbMech::dayofyear(Year, Month, Day);
+
+	SetLaunchDay(Year, DOY, EDT);
+}
+
+void ShuttleFDO_GCore::SetLaunchDay(int Year, int DayOfYear, double EDT)
+{
+	double stemp;
+	int Ytemp, htemp, mtemp;
+
+	// Calculate base MJD
+	sescnst.GMTBASE = OrbMech::Date2MJD(Year, DayOfYear, 0, 0, 0.0) + EDT / (24.0 * 3600.0);
+	// Calculate month and day of month
+	OrbMech::mjd2date(sescnst.GMTBASE, Ytemp, sescnst.Month, sescnst.Day, htemp, mtemp, stemp);
+
+	// TEG to J2000 ecliptic (left handed)
+	MATRIX3 M_EFTOECL_AT_EPOCH = OrbMech::GetRotationMatrix(sescnst.GMTBASE);
+	// M50 to J2000 (left handed)
+	MATRIX3 M_M50TOECL = OrbMech::GetObliquityMatrix(33281.923357);
+	// TEG to M50 (right handed)
+	sescnst.M_TEG_TO_M50 = OrbMech::MatrixRH_LH(mul(OrbMech::tmat(M_M50TOECL), M_EFTOECL_AT_EPOCH));
+	// TEG to J2000 ecliptic (right handed)
+	sescnst.M_TEG_TO_J2000 = OrbMech::MatrixRH_LH(M_EFTOECL_AT_EPOCH);
+
+	sescnst.Year = Year;
+	sescnst.DayOfYear = DayOfYear;
+	sescnst.EDT = EDT;
+
+	ErrorCode = 0;
+}
+
+void ShuttleFDO_GCore::SetLaunchTime(int H, int M, double S)
+{
+	//Launch time
+	sescnst.GMTLO = (double)(H * 3600 + M * 60) + S;
+
+	sescnst.Hours = H;
+	sescnst.Minutes = M;
+	sescnst.launchdateSec = S;
+}
+
+ShuttleFDOCore::ShuttleFDOCore(VESSEL* v, ShuttleFDO_GCore* gc)
+{
+	vessel = v;
+	GC = gc;
+
+	hEarth = oapiGetObjectByName("Earth");
+
+	GC->shuttlenumber = -1;
+	GC->shuttle = vessel;
+
+	OBJHANDLE hShuttle = GC->shuttle->GetHandle();
+	for (unsigned i = 0; i < oapiGetVesselCount(); i++)
+	{
+		if (hShuttle == oapiGetVesselByIndex(i))
+		{
+			GC->shuttlenumber = i;
+		}
+	}
 
 	//LoadPlanC();
 
 	DMT_MNVR = 0;
-	useNonSphericalGravity = vessel->NonsphericalGravityEnabled();
+	GC->useNonSphericalGravity = vessel->NonsphericalGravityEnabled();
 	chaserSVOption = false;
 
 	subThreadMode = 0;
@@ -240,8 +887,6 @@ ShuttleFDOCore::ShuttleFDOCore(VESSEL* v) :
 	dmpData.Constraints[4].INGPR = FDODefs::THRUSTERS::OL;
 	dmpData.Constraints[5].MM304_PHI = -90.0;
 
-	ErrorCode = 0;
-
 	// SUPERSIGHTER
 
 	// Mount matrices
@@ -311,21 +956,21 @@ SV ShuttleFDOCore::StateVectorCalc(VESSEL *v, double SVGMT)
 
 	v->GetRelativePos(hEarth, R);
 	v->GetRelativeVel(hEarth, V);
-	sv.GMT = (oapiGetSimMJD() - sescnst.GMTBASE)*24.0*3600.0;
+	sv.GMT = (oapiGetSimMJD() - GC->sescnst.GMTBASE)*24.0*3600.0;
 
 	sv.R = _V(R.x, R.z, R.y);
 	sv.V = _V(V.x, V.z, V.y);
 
 	//Use TEG coordinate system
-	sv.R = tmul(sescnst.M_TEG_TO_J2000, sv.R);
-	sv.V = tmul(sescnst.M_TEG_TO_J2000, sv.V);
+	sv.R = tmul(GC->sescnst.M_TEG_TO_J2000, sv.R);
+	sv.V = tmul(GC->sescnst.M_TEG_TO_J2000, sv.V);
 
 	sv.mass = v->GetMass();
 
 	if (SVGMT != 0.0)
 	{
 		dt = SVGMT - sv.GMT;
-		sv1 = coast_auto(sv, dt, useNonSphericalGravity);
+		sv1 = coast_auto(sv, dt, GC->useNonSphericalGravity);
 	}
 	else
 	{
@@ -335,82 +980,32 @@ SV ShuttleFDOCore::StateVectorCalc(VESSEL *v, double SVGMT)
 	return sv1;
 }
 
-bool ShuttleFDOCore::AddManeuver(char* type, char* name, unsigned ins)
-{
-	OMP::ManeuverConstraints man;
-
-	//Check if maneuver type is valid
-	man.type = OMP::GetOPMManeuverType(type);
-	if (man.type == OMP::OMPDefs::MANTYPE::NOMAN) return false;
-
-	//Maneuver name/comment exceeds maximum?
-	man.name = name;
-	if (man.name.size() > OMP::MAXMANEUVERNAMELENGTH) return false;
-
-	man.threshold = OMP::OMPDefs::THRESHOLD::NOTHR;
-	man.thresh_num = 0.0;
-
-	if (ins == 0 || ins == MCT.Table.size() + 1)
-	{
-		//Maximum number of maneuvers reached?
-		if (MCT.Table.size() >= OMP::MAXMANEUVERS) return false;
-
-		MCT.Table.push_back(man);
-	}
-	else
-	{
-		MCT.Table.insert(MCT.Table.begin() + ins - 1, man);
-	}
-	return true;
-}
-
-void ShuttleFDOCore::ModifyManeuver(unsigned num, OMP::OMPDefs::MANTYPE type, char *name)
-{
-	if (num >= 0 && num < MCT.Table.size())
-	{
-		MCT.Table[num].name.assign(name);
-		MCT.Table[num].type = type;
-		//ManeuverConstraintsTable[num].threshold = OMPDefs::THRESHOLD::NOTHR;
-		//ManeuverConstraintsTable[num].thresh_num = 0.0;
-		//ManeuverConstraintsTable[num].secondaries.clear();
-	}
-}
-
-void ShuttleFDOCore::AddManeuverThreshold(unsigned num, OMP::OMPDefs::THRESHOLD type, double time)
-{
-	MCT.Table[num].threshold = type;
-	MCT.Table[num].thresh_num = time;
-}
-
-void ShuttleFDOCore::AddManeuverSecondary(unsigned num, char *type, double value)
-{
-	OMP::SecData sec;
-
-	OMP::OMPDefs::SECONDARIES typ = OMP::GetSecondaryType(type);
-	if (typ == OMP::OMPDefs::SECONDARIES::NOSEC) return;
-
-	sec.type = typ;
-	sec.value = value;
-	MCT.Table[num].secondaries.push_back(sec);
-}
-
 void ShuttleFDOCore::CalculateOMPPlan()
 {
-	OMPErrorMessage = "";
+	GC->MCT_GUI.MCTStatus = "";
 
-	if (shuttle == NULL)
+	if (GC->shuttle == NULL)
 	{
-		OMPErrorMessage = "Error: select Shuttle vessel";
+		GC->MCT_GUI.MCTStatus = "Error: select Shuttle vessel";
 		return;
 	}
-	if (target == NULL)
+	if (GC->target == NULL)
 	{
-		OMPErrorMessage = "Error: select target vessel";
+		GC->MCT_GUI.MCTStatus = "Error: select target vessel";
 		return;
 	}
+
+	OMP::OrbitalManeuverProcessor omp(GC->sescnst);
 
 	OMP::OMPInputs OMPIn;
 	OMP::OMPOutputs OMPOut;
+	std::string errormessage;
+
+	if (OMP::OrbitalManeuverProcessor::ParseManeuverConstraintsTable(GC->MCT_GUI.MCT, OMPIn.MCT, errormessage))
+	{
+		GC->MCT_GUI.MCTStatus = errormessage;
+		return;
+	}
 
 	if (chaserSVOption)
 	{
@@ -419,20 +1014,19 @@ void ShuttleFDOCore::CalculateOMPPlan()
 	}
 	else
 	{
-		OMPIn.CHASER = StateVectorCalc(shuttle);
-		OMPIn.OMPChaserFile.assign(shuttle->GetName());
+		OMPIn.CHASER = StateVectorCalc(GC->shuttle);
+		OMPIn.OMPChaserFile.assign(GC->shuttle->GetName());
 	}
-	OMPIn.TARGET = StateVectorCalc(target);
-	OMPIn.OMPTargetFile.assign(target->GetName());
-	OMPIn.useNonSphericalGravity = useNonSphericalGravity;
-	OMPIn.MCT = MCT;
+	OMPIn.TARGET = StateVectorCalc(GC->target);
+	OMPIn.OMPTargetFile.assign(GC->target->GetName());
+	OMPIn.useNonSphericalGravity = GC->useNonSphericalGravity;
 	OMPIn.PRINT = false;
 	OMPIn.DEBUG = false; // TBD
 
 	// Run calculation
 	omp.Calculate(OMPIn, OMPOut);
 
-	OMPErrorMessage = OMPOut.ErrorMessage;
+	GC->MCT_GUI.MCTStatus = OMPOut.ErrorMessage;
 
 	ManeuverEvaluationTable = OMPOut.ManeuverEvaluationTable;
 
@@ -469,12 +1063,12 @@ void ShuttleFDOCore::ExportLTP()
 	VECTOR3 IYD, IYD_OMS1, IYD_OMS2;
 	double T_GMTLO_REF, T_ET_SEP;
 
-	T_GMTLO_REF = LTP_Output.GMTLO + sescnst.DayOfYear * 24.0*3600.0;
+	T_GMTLO_REF = LTP_Output.GMTLO + GC->sescnst.DayOfYear * 24.0*3600.0;
 	T_ET_SEP = LTP_Output.MET_MECO + 12.0;
 
-	IYD = mul(sescnst.M_TEG_TO_M50, LTP_Output.IY_MECO);
-	IYD_OMS1 = mul(sescnst.M_TEG_TO_M50, LTP_Output.IY_OMS1);
-	IYD_OMS2 = mul(sescnst.M_TEG_TO_M50, LTP_Output.IY_OMS2);
+	IYD = mul(GC->sescnst.M_TEG_TO_M50, LTP_Output.IY_MECO);
+	IYD_OMS1 = mul(GC->sescnst.M_TEG_TO_M50, LTP_Output.IY_OMS1);
+	IYD_OMS2 = mul(GC->sescnst.M_TEG_TO_M50, LTP_Output.IY_OMS2);
 
 	//LAUNCH TARGETING LOAD
 	//T_GMTLO_REF, IY_MIN_EF, IYD, IYD_NOM, DELTA_PSI, DELTA_NODE_PHASE, T_GMTLO_PHASE
@@ -490,7 +1084,7 @@ void ShuttleFDOCore::ExportLTP()
 
 	char Buffer[256];
 
-	sprintf_s(Buffer,"Shuttle launch targeting for %04d-%02d-%02d", sescnst.Year, sescnst.Month, sescnst.Day);
+	sprintf_s(Buffer,"Shuttle launch targeting for %04d-%02d-%02d", GC->sescnst.Year, GC->sescnst.Month, GC->sescnst.Day);
 	file << Buffer << std::endl;
 	OrbMech::MET2String(Buffer, LTP_Output.GMTLO);
 	file << "GMTLO = " << Buffer << std::endl;
@@ -509,10 +1103,10 @@ void ShuttleFDOCore::ExportLTP()
 	sv_T_t9min_J2000_lh = sv_T_t9min;
 	sv_T_t31sec_J2000_lh = sv_T_t31sec;
 
-	sv_T_t9min_J2000_lh.R = mul(sescnst.M_TEG_TO_J2000, sv_T_t9min.R);
-	sv_T_t9min_J2000_lh.V = mul(sescnst.M_TEG_TO_J2000, sv_T_t9min.V);
-	sv_T_t31sec_J2000_lh.R = mul(sescnst.M_TEG_TO_J2000, sv_T_t31sec.R);
-	sv_T_t31sec_J2000_lh.V = mul(sescnst.M_TEG_TO_J2000, sv_T_t31sec.V);
+	sv_T_t9min_J2000_lh.R = mul(GC->sescnst.M_TEG_TO_J2000, sv_T_t9min.R);
+	sv_T_t9min_J2000_lh.V = mul(GC->sescnst.M_TEG_TO_J2000, sv_T_t9min.V);
+	sv_T_t31sec_J2000_lh.R = mul(GC->sescnst.M_TEG_TO_J2000, sv_T_t31sec.R);
+	sv_T_t31sec_J2000_lh.V = mul(GC->sescnst.M_TEG_TO_J2000, sv_T_t31sec.V);
 
 	sv_T_t9min_J2000_lh.R = _V(sv_T_t9min_J2000_lh.R.x, sv_T_t9min_J2000_lh.R.z, sv_T_t9min_J2000_lh.R.y);
 	sv_T_t9min_J2000_lh.V = _V(sv_T_t9min_J2000_lh.V.x, sv_T_t9min_J2000_lh.V.z, sv_T_t9min_J2000_lh.V.y);
@@ -586,12 +1180,12 @@ void ShuttleFDOCore::ExportLTP()
 
 int ShuttleFDOCore::subThread()
 {
-	ErrorCode = 0;
+	GC->ErrorCode = 0;
 
 	//Do nothing if mission not initialized
-	if (sescnst.GMTBASE == 0.0)
+	if (GC->sescnst.GMTBASE == 0.0)
 	{
-		ErrorCode = 1;
+		GC->ErrorCode = 1;
 		subThreadStatus = 0;
 		if (hThread != NULL) { CloseHandle(hThread); }
 		return(0);
@@ -616,9 +1210,9 @@ int ShuttleFDOCore::subThread()
 	{
 		SV sv_T;
 
-		sv_T = StateVectorCalc(target);
+		sv_T = StateVectorCalc(GC->target);
 
-		if (useNonSphericalGravity)
+		if (GC->useNonSphericalGravity)
 		{
 			LWP_Settings.SVPROP = 1;
 		}
@@ -642,7 +1236,7 @@ int ShuttleFDOCore::subThread()
 	break;
 	case 3: //Deorbit Opportunities
 	{
-		LandingOpportunitiesProcessor lop(sescnst);
+		LandingOpportunitiesProcessor lop(GC->sescnst);
 		LOPTInput opt;
 
 		ReadDOPSLandingSiteData(opt.sites, DOPS_ConUS);
@@ -653,7 +1247,7 @@ int ShuttleFDOCore::subThread()
 			opt.GETS = DOPS_GETS;
 			opt.GETF = DOPS_GETF;
 			opt.INORB = DOPS_InitialRev;
-			opt.SVPROP = useNonSphericalGravity;
+			opt.SVPROP = GC->useNonSphericalGravity;
 			opt.XRNG = DOPS_MaxXRNG;
 
 			lop.LOPT(opt, DODS_Output);
@@ -670,9 +1264,9 @@ int ShuttleFDOCore::subThread()
 	{
 		dmpTransferFlag = false;
 
-		DeorbitManeuverPlanningProcessor dmp(sescnst);
+		DeorbitManeuverPlanningProcessor dmp(GC->sescnst);
 
-		dmpInputs.INTEGF = useNonSphericalGravity;
+		dmpInputs.INTEGF = GC->useNonSphericalGravity;
 		dmpInputs.sv = StateVectorCalc(vessel);
 		dmpInputs.tab = &dmpData;
 
@@ -683,9 +1277,9 @@ int ShuttleFDOCore::subThread()
 	{
 		SV sv_T;
 
-		sv_T = StateVectorCalc(target);
+		sv_T = StateVectorCalc(GC->target);
 
-		if (useNonSphericalGravity)
+		if (GC->useNonSphericalGravity)
 		{
 			LWP_Settings.SVPROP = 1;
 		}
@@ -712,14 +1306,14 @@ int ShuttleFDOCore::subThread()
 		double ss;
 
 		OrbMech::days2hms(LWP_Settings.GMTLOR / 24.0 / 3600.0, hh, mm, ss);
-		SetLaunchTime(hh, mm, ss);
+		GC->SetLaunchTime(hh, mm, ss);
 
 		Result = 0;
 	}
 	break;
 	case 6: // Supersighter
 	{
-		if (shuttle == NULL)
+		if (GC->shuttle == NULL)
 		{
 			Result = 0;
 			break;
@@ -731,17 +1325,17 @@ int ShuttleFDOCore::subThread()
 		SSInputs.IMT = InstMountMat;
 		SSInputs.CTF = &CTF;
 		SSInputs.GTF = &GTF;
-		SSInputs.sescnst = &sescnst;
-		SSInputs.sv0 = StateVectorCalc(shuttle);
-		if (target)
+		SSInputs.sescnst = &GC->sescnst;
+		SSInputs.sv0 = StateVectorCalc(GC->shuttle);
+		if (GC->target)
 		{
-			SSInputs.sv_T = StateVectorCalc(target);
+			SSInputs.sv_T = StateVectorCalc(GC->target);
 		}
 		else
 		{
 			SSInputs.sv_T.GMT = 0.0; // Signals Supersighter that target is invalid
 		}
-		SSInputs.useNonSphericalGravity = useNonSphericalGravity;
+		SSInputs.useNonSphericalGravity = GC->useNonSphericalGravity;
 
 		ss.RUN(SSInputs, SSOutputs);
 
@@ -750,7 +1344,7 @@ int ShuttleFDOCore::subThread()
 	break;
 	case 7: // Checkout Monitor
 	{
-		if (shuttle == NULL)
+		if (GC->shuttle == NULL)
 		{
 			Result = 0;
 			break;
@@ -758,9 +1352,9 @@ int ShuttleFDOCore::subThread()
 		OrbMech::SV sv1;
 		double ConditionValue;
 		
-		sv1 = StateVectorCalc(shuttle);
+		sv1 = StateVectorCalc(GC->shuttle);
 
-		CheckoutMonitor cm(sescnst);
+		CheckoutMonitor cm(GC->sescnst);
 
 		if (CO_MON_Stop_Option == 0)
 		{
@@ -776,7 +1370,7 @@ int ShuttleFDOCore::subThread()
 			ConditionValue = CO_MON_Stop_Value_DEG * RAD;
 		}
 
-		cm.RUN(sv1, GMTfromGET(CO_MON_Time), CO_MON_Stop_Option, ConditionValue, useNonSphericalGravity, CO_DISP);
+		cm.RUN(sv1, GC->GMTfromGET(CO_MON_Time), CO_MON_Stop_Option, ConditionValue, GC->useNonSphericalGravity, CO_DISP);
 
 		Result = 0;
 	}
@@ -1030,7 +1624,7 @@ void ShuttleFDOCore::ExecuteMTT()
 				B = (sv_cur.mass / W_dot)*A - S * dt_burn;
 				dt_tig = -B / A;
 
-				sv_tig = OrbMech::coast_auto(sv_cur, dt_tig, useNonSphericalGravity);
+				sv_tig = OrbMech::coast_auto(sv_cur, dt_tig, GC->useNonSphericalGravity);
 			}
 			else
 			{
@@ -1061,7 +1655,7 @@ void ShuttleFDOCore::CalcDMT()
 
 	//Column 1
 	DMT.GMTI = input.sv_tig.GMT;
-	DMT.PETI = GETfromGMT(input.sv_tig.GMT);
+	DMT.PETI = GC->GETfromGMT(input.sv_tig.GMT);
 
 	//PAD Data
 	GetDMTThrusterType(Buffer, input.thrusters);
@@ -1091,7 +1685,7 @@ void ShuttleFDOCore::CalcDMT()
 		DMT.TRIMS_RY = 0.0;
 	}
 	DMT.WEIGHT = input.sv_tig.mass / LBM2KG;
-	DMT.TIG = GETfromGMT(input.sv_tig.GMT);
+	DMT.TIG = GC->GETfromGMT(input.sv_tig.GMT);
 
 	Rot = OrbMech::LVLH_Matrix(input.sv_tig.R, input.sv_tig.V);
 
@@ -1161,17 +1755,17 @@ void ShuttleFDOCore::CalcDMT()
 	DMT.TGO = isp / F * input.sv_tig.mass*(1.0 - exp(-length(DV_iner_act) / isp));
 	DMT.VGO = u_A*DMT.DVTOT;
 
-	sv_cut = PoweredFlightProcessor(input.sv_tig, DV_iner_act, F, isp, useNonSphericalGravity);
+	sv_cut = PoweredFlightProcessor(input.sv_tig, DV_iner_act, F, isp, GC->useNonSphericalGravity);
 
 	double apo, peri;
 
-	if (useNonSphericalGravity)
+	if (GC->useNonSphericalGravity)
 	{
 		ApsidesMagnitudeDetermination(sv_cut, apo, peri);
 	}
 	else
 	{
-		OrbMech::periapo(sv_cut.R, sv_cut.V, mu, apo, peri);
+		OrbMech::periapo(sv_cut.R, sv_cut.V, OrbMech::mu_Earth, apo, peri);
 	}
 
 	DMT.TGT_HA = (apo - OrbMech::EARTH_RADIUS_EQUATOR) / 1852.0;
@@ -1420,62 +2014,6 @@ void ShuttleFDOCore::TransferDMPToDMT(int sol)
 	dmpTransferFlag = true;
 }
 
-void ShuttleFDOCore::SetLaunchDay()
-{
-	int year, month, day, hour, minute;
-	double MJD, second;
-
-	MJD = oapiGetSimMJD();
-
-	OrbMech::mjd2date(MJD, year, month, day, hour, minute, second);
-
-	SetLaunchDay(year, month, day, 0.0);
-}
-
-void ShuttleFDOCore::SetLaunchDay(int Year, int Month, int Day, double EDT)
-{
-	// Calculate day-of-year
-	int DOY = OrbMech::dayofyear(Year, Month, Day);
-
-	SetLaunchDay(Year, DOY, EDT);
-}
-
-void ShuttleFDOCore::SetLaunchDay(int Year, int DayOfYear, double EDT)
-{
-	double stemp;
-	int Ytemp, htemp, mtemp;
-	
-	// Calculate base MJD
-	sescnst.GMTBASE = OrbMech::Date2MJD(Year, DayOfYear, 0, 0, 0.0) + EDT / (24.0 * 3600.0);
-	// Calculate month and day of month
-	OrbMech::mjd2date(sescnst.GMTBASE, Ytemp, sescnst.Month, sescnst.Day, htemp, mtemp, stemp);
-
-	// TEG to J2000 ecliptic (left handed)
-	MATRIX3 M_EFTOECL_AT_EPOCH = OrbMech::GetRotationMatrix(sescnst.GMTBASE);
-	// M50 to J2000 (left handed)
-	MATRIX3 M_M50TOECL = OrbMech::GetObliquityMatrix(33281.923357);
-	// TEG to M50 (right handed)
-	sescnst.M_TEG_TO_M50 = OrbMech::MatrixRH_LH(mul(OrbMech::tmat(M_M50TOECL), M_EFTOECL_AT_EPOCH));
-	// TEG to J2000 ecliptic (right handed)
-	sescnst.M_TEG_TO_J2000 = OrbMech::MatrixRH_LH(M_EFTOECL_AT_EPOCH);
-
-	sescnst.Year = Year;
-	sescnst.DayOfYear = DayOfYear;
-	sescnst.EDT = EDT;
-
-	ErrorCode = 0;
-}
-
-void ShuttleFDOCore::SetLaunchTime(int H, int M, double S)
-{
-	//Launch time
-	sescnst.GMTLO = (double)(H * 3600 + M * 60) + S;
-
-	sescnst.Hours = H;
-	sescnst.Minutes = M;
-	sescnst.launchdateSec = S;
-}
-
 MATRIX3 MATRIX(VECTOR3 A, VECTOR3 B, VECTOR3 C)
 {
 	return _M(A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z);
@@ -1493,7 +2031,7 @@ SV ShuttleFDOCore::PoweredFlightProcessor(SV sv_tig, VECTOR3 DV_iner, double f_T
 
 VECTOR3 ShuttleFDOCore::TEG2M50(VECTOR3 v_TEG)
 {
-	return mul(sescnst.M_TEG_TO_M50, v_TEG);
+	return mul(GC->sescnst.M_TEG_TO_M50, v_TEG);
 }
 
 MATRIX3 ShuttleFDOCore::TEG_to_EF_Matrix(double gmt) const

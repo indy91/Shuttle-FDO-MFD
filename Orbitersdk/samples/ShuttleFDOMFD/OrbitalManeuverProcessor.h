@@ -22,13 +22,14 @@
 
 #include "Orbitersdk.h"
 #include "OrbMech.h"
+#include <array>
 
 namespace OMP
 {
 	// CONSTANTS
-	const unsigned MAXMANEUVERS = 40U;
-	const unsigned MAXMANEUVERNAMELENGTH = 10U;
-	const unsigned MAXSECONDARIES = 9U;
+	const unsigned MAX_MANEUVERS = 40U;
+	const unsigned MAX_MANEUVERNAMELENGTH = 10U;
+	const unsigned MAX_SECONDARIES = 9U;
 
 	class OMPDefs
 	{
@@ -55,20 +56,40 @@ namespace OMP
 	// String to SECONDARIES
 	OMP::OMPDefs::SECONDARIES GetSecondaryType(std::string buf);
 
-	struct SecData
+	// TABLES IN STRING FORM
+	struct SecondaryInput
 	{
-		OMPDefs::SECONDARIES type = OMPDefs::SECONDARIES::NOSEC;
-		double value = 0.0;
+		std::string type;
+		std::string value;
 	};
 
 	struct ManeuverConstraintsInput
 	{
-		std::string Name;			//Maneuver name
-		std::string Type;			//Maneuver type
-		std::string Threshold;		//Threshold type
-		std::string ThresholdValue; //Value associated with threshold
-		std::string Secondary[9];
-		std::string SecondaryValues[9];
+		std::string name;			// Maneuver name
+		std::string type;			// Maneuver type
+		std::string thresholdType;	// Threshold type
+		std::string thresholdValue; // Value associated with threshold
+		std::array<SecondaryInput, MAX_SECONDARIES> secondaries{};
+	};
+
+	struct ManeuverConstraintsTableHeader
+	{
+		std::string name = "(null)";	// Name of Maneuver Constraints Table
+		std::string comment = "(null)";	// Comment about MCT
+	};
+
+	struct ManeuverConstraintsTableInput
+	{
+		ManeuverConstraintsTableHeader header;
+		std::vector<ManeuverConstraintsInput> table;
+	};
+
+	// TABLES IN INTERNAL FORMAT
+
+	struct SecData
+	{
+		OMPDefs::SECONDARIES type = OMPDefs::SECONDARIES::NOSEC;
+		double value = 0.0;
 	};
 
 	struct ManeuverConstraints
@@ -80,22 +101,6 @@ namespace OMP
 		std::vector<SecData> secondaries;
 	};
 
-	struct ManeuverConstraintsTableHeader
-	{
-		ManeuverConstraintsTableHeader();
-
-		std::string Name;		// Name of Maneuver Constraints Table
-		std::string Comment;	// Comment about MCT
-	};
-
-	// Table in string format
-	struct ManeuverConstraintsTableInput
-	{
-		ManeuverConstraintsTableHeader Header;
-		std::vector<ManeuverConstraintsInput> Table;
-	};
-
-	// Table in internal format
 	struct ManeuverConstraintsTable
 	{
 		ManeuverConstraintsTableHeader Header;
@@ -215,14 +220,21 @@ namespace OMP
 	{
 	public:
 		OrbitalManeuverProcessor(OrbMech::SessionConstants& scnst);
-		//Parse input to internal format
-		bool ParseManeuverConstraintsTable(const std::vector< ManeuverConstraintsInput>& tab_in, std::vector < ManeuverConstraints>& tab_out, std::string& errormessage) const;
+
+		// PARSING
+		// Convert vector of MCT file lines to string format
+		static int ConvertFileToMCTStrings(const std::vector<std::string>& file, ManeuverConstraintsTableInput& tab);
+		// Convert MCT string format to file format
+		static int ConvertMCTStringsToFile(const ManeuverConstraintsTableInput& tab, std::vector<std::string>& file);
+		// Parse input to internal format
+		static bool ParseManeuverConstraintsTable(const ManeuverConstraintsTableInput& tab_in, ManeuverConstraintsTable& tab_out, std::string& errormessage);
+
 		//Run OMP
 		void Calculate(const OMPInputs& in, OMPOutputs& out);
 	protected:
 		int CalculateOMPPlan(const OMPInputs& in);
 		void Init(const OMPInputs& in);
-		int ProcessIterators();
+		static int ProcessIterators(const ManeuverConstraintsTable& MCT, std::vector<ITERCONSTR>& iterators);
 		int ProcessManeuverConstraints();
 		int ProcessTIGModifiers();
 		int UpdateToThreshold();
@@ -285,7 +297,7 @@ namespace OMP
 		double GMTfromGET(double get) const;
 		double GETfromGMT(double gmt) const;
 		OrbMech::SV ApplyLVLHManeuver(OrbMech::SV sv0, VECTOR3 DV_LVLH, int ThrustProfile, bool forwards = true) const;
-		int GetOMPThresholdValue(std::string buf, OMP::OMPDefs::THRESHOLD type, double& val) const;
+		static int GetOMPThresholdValue(std::string buf, OMP::OMPDefs::THRESHOLD type, double& val);
 
 		// INPUTS
 		OrbMech::SV sv_chaser;

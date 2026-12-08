@@ -20,6 +20,7 @@
 
 #include "OrbitalManeuverProcessor.h"
 #include <string>
+#include <sstream>
 
 namespace OMP
 {
@@ -208,12 +209,6 @@ namespace OMP
 		else return OMP::OMPDefs::SECONDARIES::NOSEC;
 	}
 
-	ManeuverConstraintsTableHeader::ManeuverConstraintsTableHeader()
-	{
-		Name = "(null)";
-		Comment = "(null)";
-	}
-
 	MANEVALDATA::MANEVALDATA()
 	{
 		DVMag = 0.0;
@@ -264,6 +259,7 @@ namespace OMP
 		recycle = false;
 		DEBUG = false;
 		useNonSphericalGravity = false;
+		std::strcpy(Buffer, "");
 	}
 
 	void OrbitalManeuverProcessor::Init(const OMPInputs& in)
@@ -292,74 +288,184 @@ namespace OMP
 		DebugOutput.clear();
 	}
 
-	bool OrbitalManeuverProcessor::ParseManeuverConstraintsTable(const std::vector<ManeuverConstraintsInput>& tab_in, std::vector <ManeuverConstraints>& tab_out, std::string& errormessage) const
+	int OrbitalManeuverProcessor::ConvertFileToMCTStrings(const std::vector<std::string>& file, ManeuverConstraintsTableInput& tab)
 	{
-		//Convert pure text to internal type definitions
+		// Converts a vector of strings (file) to the MCT format using strings
+
+		ManeuverConstraintsInput intemp;
+		std::stringstream stream;
+		std::string strtemp;
+		std::vector<std::string> tokens;
+		unsigned num, i, j, k, sec;
+
+		tab.table.clear();
+
+		// First line is a comment
+		tab.header.comment = file[0];
+
+		// Now get the other data
+		k = 0;
+		for (i = 1; i < file.size(); i++)
+		{
+			// Clear old data
+			tokens.clear();
+			intemp = ManeuverConstraintsInput();
+
+			stream.clear();
+			stream.str(file[i]);
+
+			while (std::getline(stream, strtemp, ';'))
+			{
+				tokens.push_back(strtemp);
+			}
+
+			// Now go through all tokens and assign them to the correct string
+			for (j = 0; j < tokens.size(); j++)
+			{
+				switch (j)
+				{
+				case 0: // Name
+					intemp.name = tokens[j];
+					break;
+				case 1: // Type
+					intemp.type = tokens[j];
+					break;
+				case 2: // Threshold
+					intemp.thresholdType = tokens[j];
+					break;
+				case 3: // Threshold value
+					intemp.thresholdValue = tokens[j];
+					break;
+				default: // Secondaries
+					sec = (j - 4) / 2;
+					if (j % 2 == 0)
+					{
+						intemp.secondaries[sec].type = tokens[j];
+					}
+					else
+					{
+						intemp.secondaries[sec].value = tokens[j];
+					}
+					break;
+				}
+
+				// Maximum number. 1x Name, 1x Type, 1x Threshold, 1x Threshold Value, 18x Secondary = 22
+				if (j >= 21U) break;
+			}
+
+			tab.table.push_back(intemp);
+			k++;
+			if (k == MAX_MANEUVERS) break;
+		}
+
+		return 0;
+	}
+
+	int OrbitalManeuverProcessor::ConvertMCTStringsToFile(const ManeuverConstraintsTableInput& tab, std::vector<std::string>& file)
+	{
+		std::string strtemp;
+		unsigned int i, j;
+
+		file.clear();
+
+		// Line 1: Comment
+		file.push_back(tab.header.comment);
+
+		for (i = 0; i < tab.table.size(); i++)
+		{
+			strtemp = tab.table[i].name + ";" + tab.table[i].type + ";" + tab.table[i].thresholdType + ";" + tab.table[i].thresholdValue;
+
+			for (j = 0; j < 9; j++)
+			{
+				// Empty string = no valid secondary
+				if (tab.table[i].secondaries[j].type != "" && tab.table[i].secondaries[j].value != "")
+				{
+					strtemp += ";" + tab.table[i].secondaries[j].type + ";" + tab.table[i].secondaries[j].value;
+				}
+			}
+			file.push_back(strtemp);
+		}
+
+		return 0;
+	}
+
+	bool OrbitalManeuverProcessor::ParseManeuverConstraintsTable(const ManeuverConstraintsTableInput& tab_in, ManeuverConstraintsTable& tab_out, std::string& errormessage)
+	{
+		// Convert pure text to internal type definitions
 
 		ManeuverConstraints temp;
 		SecData sectemp;
 		unsigned int i, j;
 
-		tab_out.clear();
+		tab_out.Header = tab_in.header;
+		tab_out.Table.clear();
 
-		i = j = 0;
-
-		for (i = 0; i < tab_in.size(); i++)
+		for (i = 0; i < tab_in.table.size(); i++)
 		{
 			temp.secondaries.clear();
 
-			//Name
-			if (tab_in[i].Name.size() > 10)
+			// Name
+			if (tab_in.table[i].name.size() > 10)
 			{
-				GetOMPError(2001, errormessage, i); //Error 2001: Error parsing MCT, maneuver name too long
+				errormessage = "Error parsing MCT, name of maneuver " + std::to_string(i + 1) + " too long";
 				return true;
 			}
-			temp.name = tab_in[i].Name;
+			temp.name = tab_in.table[i].name;
 
-			//Type
-			temp.type = GetOPMManeuverType(tab_in[i].Type.c_str());
+			// Type
+			temp.type = GetOPMManeuverType(tab_in.table[i].type);
 			if (temp.type == OMPDefs::MANTYPE::NOMAN)
 			{
-				GetOMPError(2002, errormessage, i); //Error 2002: Error parsing MCT, maneuver type illegal
+				errormessage = "Error parsing MCT, type of maneuver " + std::to_string(i + 1) + " illegal";
 				return true;
 			}
 
-			//Threshold
-			temp.threshold = GetOPMThresholdType(tab_in[i].Threshold);
+			// Threshold
+			temp.threshold = GetOPMThresholdType(tab_in.table[i].thresholdType);
 			if (temp.threshold == OMPDefs::THRESHOLD::NOTHR)
 			{
-				GetOMPError(2003, errormessage, i); //Error 2003: Error parsing MCT, threshold type illegal
+				errormessage = "Error parsing MCT, threshold type of maneuver " + std::to_string(i + 1) + " illegal";
 				return true;
 			}
 
 			//Threshold Value
-			if (GetOMPThresholdValue(tab_in[i].ThresholdValue, temp.threshold, temp.thresh_num))
+			if (GetOMPThresholdValue(tab_in.table[i].thresholdValue, temp.threshold, temp.thresh_num))
 			{
-				GetOMPError(2004, errormessage, i); //Error 2004: Error parsing MCT, threshold value illegal
+				errormessage = "Error parsing MCT, threshold value of maneuver " + std::to_string(i + 1) + " illegal";
 				return true;
 			}
 
-			//Secondaries
+			// Secondaries
 			for (j = 0; j < 9; j++)
 			{
-				//Empty?
-				if (tab_in[i].Secondary[j] == "") continue;
-				//Check if it exists
-				sectemp.type = GetSecondaryType(tab_in[i].Secondary[j]);
+				// Empty?
+				if (tab_in.table[i].secondaries[j].type == "") continue;
+
+				// Check if it exists
+				sectemp.type = GetSecondaryType(tab_in.table[i].secondaries[j].type);
+
 				if (sectemp.type == OMPDefs::SECONDARIES::NOSEC)
 				{
-					GetOMPError(2005, errormessage, i); //Error 2005: Error parsing MCT, secondary type illegal
+					errormessage = "Error parsing MCT, type of secondary " + std::to_string(j + 1) + " of maneuver" + std::to_string(i + 1) + " illegal";
 					return true;
 				}
-				if (sscanf_s(tab_in[i].SecondaryValues[j].c_str(), "%lf", &sectemp.value) != 1)
+				if (sscanf_s(tab_in.table[i].secondaries[j].value.c_str(), "%lf", &sectemp.value) != 1)
 				{
-					GetOMPError(2006, errormessage, i); //Error 2006: Error parsing MCT, secondary value illegal
+					errormessage = "Error parsing MCT, value of secondary " + std::to_string(j + 1) + " of maneuver" + std::to_string(i + 1) + " illegal";
 					return true;
 				}
 				temp.secondaries.push_back(sectemp);
 			}
-			tab_out.push_back(temp);
+			tab_out.Table.push_back(temp);
 		}
+
+		// At least one valid maneuver
+		if (tab_out.Table.size() == 0U)
+		{
+			errormessage = "Error parsing MCT, zero valid maneuvers";
+			return true;
+		}
+
 		return false;
 	}
 
@@ -381,13 +487,17 @@ namespace OMP
 	{
 		Init(in);
 
+		// Check state vectors
+		// Check MCT
+		// Check and set up iterators
+
 		//Initial error checks
 		if (sv_target.GMT == 0.0) return 100; //Error 100: Target not defined
 		if (MCT.Table.size() < 1) return 1;	//Error 1: No maneuvers in constraint table
 		if (MCT.Table[0].threshold != OMPDefs::THRESHOLD::THRES_T) return 2;	//Error 2: First maneuver needs a T as threshold
 
 		//SET UP ITERATORS and CHECK THAT THRESHOLDS EXIST
-		Error = ProcessIterators();
+		Error = ProcessIterators(MCT, iterators);
 		if (Error) return Error;
 
 		iterstate.resize(iterators.size());
@@ -476,14 +586,14 @@ namespace OMP
 		return 0;
 	}
 
-	int OrbitalManeuverProcessor::ProcessIterators()
+	int OrbitalManeuverProcessor::ProcessIterators(const ManeuverConstraintsTable& MCT, std::vector<ITERCONSTR>& iterators)
 	{
 		ITERCONSTR con;
 		unsigned int i, j, k;
 		int found;
 		bool npcflag = false;
 
-		for (i = 0; i < TAB; i++)
+		for (i = 0; i < MCT.Table.size(); i++)
 		{
 			found = 0;
 
@@ -1567,8 +1677,8 @@ namespace OMP
 		MANEVALDATA man;
 
 		// Header
-		ManeuverEvaluationTable.Name = MCT.Header.Name;
-		ManeuverEvaluationTable.Comment = MCT.Header.Comment;
+		ManeuverEvaluationTable.Name = MCT.Header.name;
+		ManeuverEvaluationTable.Comment = MCT.Header.comment;
 
 		sv_cur = sv_A0;
 		sv_P_cur = sv_P0;
@@ -2893,7 +3003,7 @@ namespace OMP
 		return ss + 60.0 * mm + 3600.0 * hh + 24.0 * 3600.0 * dd;
 	}
 
-	int OrbitalManeuverProcessor::GetOMPThresholdValue(std::string buf, OMP::OMPDefs::THRESHOLD type, double& val) const
+	int OrbitalManeuverProcessor::GetOMPThresholdValue(std::string buf, OMP::OMPDefs::THRESHOLD type, double& val)
 	{
 		switch (type)
 		{
