@@ -148,7 +148,7 @@ namespace OMP
 		bool sunrise;
 		double TTS;
 
-		//Additional data
+		// Additional data
 		bool ChaserMan; //true = chaser, false = target
 		OrbMech::SV sv_before;
 		VECTOR3 V_after;

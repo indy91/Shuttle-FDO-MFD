@@ -238,6 +238,8 @@ namespace OMP
 		Comment = "(null)";
 		GMT_C = 0.0;
 		GMT_T = 0.0;
+		DVtot_C = 0.0;
+		DVtot_T = 0.0;
 		dv_C = _V(0, 0, 0);
 		dv_T = _V(0, 0, 0);
 	}

@@ -57,11 +57,46 @@ OMPManeuverConstraintsTableGUI::OMPManeuverConstraintsTableGUI()
 	OverWriteMCT = false;
 }
 
+// Convert tableCol to GUI grid
+void ColToIntGrid(int col, int &icol, int &irow)
+{
+	if (col < 4)
+	{
+		icol = (col / 2);
+		irow = (col % 2);
+		return;
+	}
+
+	icol = ((col - 4) % 6) + 2;
+	irow = ((col - 4) / 6);
+}
+
+// Convert GUI grid to tableCol
+int IntGridToCol(int icol, int irow)
+{
+	if (icol < 2)
+	{
+		return (icol * 2) + irow;
+	}
+
+	return 4 + (irow * 6) + (icol - 2);
+}
+
 void OMPManeuverConstraintsTableGUI::Up()
 {
 	if (currentZone == UIZone::HEADER)
 	{
 		if (headerCol == HeaderField::COMMENT) headerCol = HeaderField::TABLE_NAME;
+		return;
+	}
+
+	int icol = 0, irow = 0;
+	ColToIntGrid(tableCol, icol, irow);
+
+	if (irow > 0)
+	{
+		irow--;
+		tableCol = IntGridToCol(icol, irow);
 		return;
 	}
 
@@ -78,10 +113,15 @@ void OMPManeuverConstraintsTableGUI::Up()
 	if (tableRow > 0)
 	{
 		tableRow--;
-		/*
-		// If coming from another row into Secondaries, land on bottom sub-line (Cols 16..21)
-		if (tableCol >= 4 && tableCol <= 9) tableCol += 12;
-		*/
+		if (tableCol < 4)
+		{
+			tableCol++;
+		}
+		else
+		{
+			tableCol += 12;
+		}
+		
 		syncViewport();
 	}
 	else
@@ -107,13 +147,15 @@ void OMPManeuverConstraintsTableGUI::Down()
 		return;
 	}
 
-	/*
-	// Sub-line navigation inside Secondaries (Cols 4..15 -> move down 1 sub-row)
-	if (tableCol >= 4 && tableCol <= 15) {
-		tableCol += 6;
+	int icol = 0, irow = 0;
+	ColToIntGrid(tableCol, icol, irow);
+
+	if (irow < ((icol < 2) ? 1 : 2))
+	{
+		irow++;
+		tableCol = IntGridToCol(icol, irow);
 		return;
 	}
-	*/
 
 	// Allow scrolling through active maneuvers + 1 blank slot at the end (up to 40)
 	size_t maxReachableRow = min(MCT.table.size(), OMP::MAX_MANEUVERS - 1);
@@ -122,7 +164,16 @@ void OMPManeuverConstraintsTableGUI::Down()
 
 	if (tableRow < limit) {
 		tableRow++;
-		//if (tableCol >= 16) tableCol -= 12;
+		
+		if (tableCol < 4)
+		{
+			tableCol--;
+		}
+		else
+		{
+			tableCol -= 12;
+		}
+
 		syncViewport();
 	}
 }
@@ -131,7 +182,21 @@ void OMPManeuverConstraintsTableGUI::Left()
 {
 	if (currentZone == UIZone::TABLE_GRID)
 	{
-		if (tableCol > 0) tableCol--;
+		int icol = 0, irow = 0;
+		ColToIntGrid(tableCol, icol, irow);
+
+		if (tableCol == 16)
+		{
+			// Special case
+			tableCol = 3;
+		}
+		else if (icol > 0)
+		{
+			icol--;
+			tableCol = IntGridToCol(icol, irow);
+		}
+
+		//if (tableCol > 0) tableCol--;
 	}
 }
 
@@ -139,7 +204,16 @@ void OMPManeuverConstraintsTableGUI::Right()
 {
 	if (currentZone == UIZone::TABLE_GRID)
 	{
-		if (tableCol + 1 < MAX_TABLE_COLS) tableCol++;
+		int icol = 0, irow = 0;
+		ColToIntGrid(tableCol, icol, irow);
+
+		if (icol < 7)
+		{
+			icol++;
+			tableCol = IntGridToCol(icol, irow);
+		}
+
+		//if (tableCol + 1 < MAX_TABLE_COLS) tableCol++;
 	}
 }
 

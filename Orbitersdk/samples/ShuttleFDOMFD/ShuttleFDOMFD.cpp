@@ -4874,4 +4874,6 @@ void ShuttleFDOMFD::PrintMCTTable(oapi::Sketchpad* skp, const OMPManeuverConstra
 			Text2(skp, x + 5, y, padRight(strtemp, 6));
 		}
 	}
+
+	InvertText(skp, false);
 }
